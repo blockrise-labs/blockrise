@@ -289,7 +289,7 @@ export default async function Home() {
         <div className="mx-auto max-w-[1440px] px-4 py-24 sm:px-8">
           <Reveal>
             <SectionHead index="09" kicker="Roadmap" title={`What runs on ${NETWORK_KEY} today`}>
-              Status comes from the same source the app uses. Live means deployed, wired and tested on this network.
+              Status comes from the same source the app uses. Live means the contracts, pages and worker for it are deployed and running on this network.
             </SectionHead>
           </Reveal>
           <div className="mt-12 grid gap-4 lg:grid-cols-3">
