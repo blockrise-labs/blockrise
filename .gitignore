@@ -5,7 +5,7 @@ node_modules/
 *.key
 *.pem
 .env.private
-docs/
+/docs/
 .next/
 dist/
 build/
