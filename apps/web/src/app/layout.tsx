@@ -1,0 +1,44 @@
+import type { Metadata, Viewport } from "next";
+import { Geist, Geist_Mono } from "next/font/google";
+import "./globals.css";
+import { Providers } from "@/components/providers";
+import { Header } from "@/components/header";
+import { Footer } from "@/components/footer";
+import { themeScript } from "@/components/theme-toggle";
+import { SITE_URL, IS_TESTNET } from "@/lib/network";
+
+const geist = Geist({ subsets: ["latin"], variable: "--font-geist", display: "swap" });
+const mono = Geist_Mono({ subsets: ["latin"], variable: "--font-geist-mono", display: "swap" });
+
+export const metadata: Metadata = {
+  metadataBase: new URL(SITE_URL),
+  title: { default: `Blockrise${IS_TESTNET ? " Testnet" : ""} · Born on Bitcoin. Built to rise.`, template: "%s · Blockrise" },
+  description: "Launch Bitcoin Runes. Trade reserve-backed markets on Robinhood Chain.",
+  openGraph: { title: "Blockrise · Born on Bitcoin. Built to rise.", description: "Launch Bitcoin Runes. Trade reserve-backed markets on Robinhood Chain.", images: ["/og.jpg"], type: "website" },
+  twitter: { card: "summary_large_image", site: "@BlockRiseTech", images: ["/og.jpg"] },
+  icons: { icon: "/icon.svg", apple: "/logo-512.jpg" },
+};
+
+export const viewport: Viewport = {
+  themeColor: [{ media: "(prefers-color-scheme: dark)", color: "#05060a" }, { media: "(prefers-color-scheme: light)", color: "#f4f5f8" }],
+};
+
+export default function RootLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <html lang="en" data-theme="dark" suppressHydrationWarning className={`${geist.variable} ${mono.variable}`}>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: themeScript }} />
+      </head>
+      <body className="font-sans">
+        <Providers>
+          <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-lg focus:bg-surface focus:px-3 focus:py-2">
+            Skip to content
+          </a>
+          <Header />
+          <main id="main">{children}</main>
+          <Footer />
+        </Providers>
+      </body>
+    </html>
+  );
+}

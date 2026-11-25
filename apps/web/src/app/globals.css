@@ -1,0 +1,150 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+:root,
+[data-theme="dark"] {
+  --bg: #05060a;
+  --bg-deep: #020306;
+  --surface: #0c0f16;
+  --raised: #141823;
+  --raised-2: #1b2030;
+  --fg: #eef0f5;
+  --fg-2: #a3a9b8;
+  --fg-3: #7a8296;
+  --line: rgb(238 240 245 / 0.08);
+  --line-2: rgb(238 240 245 / 0.14);
+  --btc: #f46806;
+  --btc-ink: #ff8a3d;
+  --rh: #a4c924;
+  --rh-ink: #b8dc3a;
+  --ivory: #d5c6b3;
+  --ivory-2: #b7a797;
+  --on-ivory: #0b0b0c;
+  --pos: #a4c924;
+  --neg: #e5484d;
+  --warn: #e8a13a;
+  --grid: rgb(238 240 245 / 0.045);
+  color-scheme: dark;
+}
+
+[data-theme="light"] {
+  --bg: #f4f5f8;
+  --bg-deep: #eceef3;
+  --surface: #ffffff;
+  --raised: #eef0f5;
+  --raised-2: #e3e6ee;
+  --fg: #10131c;
+  --fg-2: #474f60;
+  --fg-3: #687083;
+  --line: rgb(16 19 28 / 0.09);
+  --line-2: rgb(16 19 28 / 0.16);
+  --btc: #f46806;
+  --btc-ink: #b44a00;
+  --rh: #a4c924;
+  --rh-ink: #557000;
+  --ivory: #1b1a18;
+  --ivory-2: #3a3631;
+  --on-ivory: #f7f3ec;
+  --pos: #4f7a00;
+  --neg: #d22630;
+  --warn: #a85f00;
+  --grid: rgb(16 19 28 / 0.05);
+  color-scheme: light;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-bg-deep: var(--bg-deep);
+  --color-surface: var(--surface);
+  --color-raised: var(--raised);
+  --color-raised-2: var(--raised-2);
+  --color-fg: var(--fg);
+  --color-fg-2: var(--fg-2);
+  --color-fg-3: var(--fg-3);
+  --color-line: var(--line);
+  --color-line-2: var(--line-2);
+  --color-btc: var(--btc);
+  --color-btc-ink: var(--btc-ink);
+  --color-rh: var(--rh);
+  --color-rh-ink: var(--rh-ink);
+  --color-ivory: var(--ivory);
+  --color-ivory-2: var(--ivory-2);
+  --color-on-ivory: var(--on-ivory);
+  --color-pos: var(--pos);
+  --color-neg: var(--neg);
+  --color-warn: var(--warn);
+  --font-sans: var(--font-geist), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+  --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+html {
+  background: var(--bg);
+  color: var(--fg);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+body {
+  background: var(--bg);
+  min-height: 100dvh;
+  font-feature-settings: "ss01", "cv11";
+}
+
+::selection {
+  background: color-mix(in srgb, var(--btc) 35%, transparent);
+}
+
+:focus-visible {
+  outline: 2px solid var(--btc-ink);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Blueprint grid used behind technical sections. */
+.blueprint {
+  background-image:
+    linear-gradient(var(--grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+  background-size: 48px 48px;
+}
+
+/* Corner ticks frame a panel like an instrument readout. */
+.ticks {
+  position: relative;
+}
+.ticks::before,
+.ticks::after {
+  content: "";
+  position: absolute;
+  width: 9px;
+  height: 9px;
+  border-color: var(--line-2);
+  pointer-events: none;
+}
+.ticks::before {
+  top: -1px;
+  left: -1px;
+  border-top: 1px solid;
+  border-left: 1px solid;
+}
+.ticks::after {
+  bottom: -1px;
+  right: -1px;
+  border-bottom: 1px solid;
+  border-right: 1px solid;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

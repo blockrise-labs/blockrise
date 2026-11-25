@@ -1,0 +1,24 @@
+import "server-only";
+import { z } from "zod";
+
+const schema = z.object({
+  NETWORK: z.enum(["testnet", "mainnet"]),
+  DATABASE_URL: z.string().url(),
+  RPC_URL: z.string().url(),
+  CUSTODY_PUBKEY: z.string().regex(/^0[23][0-9a-fA-F]{64}$/),
+  MEMPOOL_API: z.string().url(),
+  UNISAT_API: z.string().url(),
+  UNISAT_API_KEY: z.string().optional(),
+  COMMIT_TTL_HOURS: z.coerce.number().int().positive().default(24),
+});
+
+let cached: z.infer<typeof schema> | null = null;
+
+/** Validated server environment; throws at first use if anything is missing. */
+export function env() {
+  if (cached) return cached;
+  const r = schema.safeParse(process.env);
+  if (!r.success) throw new Error(`Invalid server env: ${r.error.issues.map((i) => i.path.join(".")).join(", ")}`);
+  cached = r.data;
+  return cached;
+}

@@ -1,0 +1,32 @@
+import { z } from "zod";
+import { MAX_DIVISIBILITY, parseSpacedRune } from "@blockrise/shared";
+
+const U128_MAX = (1n << 128n) - 1n;
+
+export const launchInput = z
+  .object({
+    name: z.string().trim().min(1).max(60),
+    ticker: z.string().trim().regex(/^[A-Za-z0-9]{2,10}$/, "Ticker is 2 to 10 letters or digits").transform((s) => s.toUpperCase()),
+    supply: z.string().trim().regex(/^[1-9][0-9]{0,20}$/, "Whole-number supply, up to 21 digits"),
+    divisibility: z.coerce.number().int().min(0).max(MAX_DIVISIBILITY),
+    symbol: z.string().trim().refine((s) => [...s].length === 1, "One character").default("¤"),
+    creatorEvm: z.string().regex(/^0x[0-9a-fA-F]{40}$/, "EVM address"),
+    refundBtcAddress: z.string().trim().min(14).max(90),
+  })
+  .transform((v, ctx) => {
+    let parsed: ReturnType<typeof parseSpacedRune>;
+    try {
+      parsed = parseSpacedRune(v.name);
+    } catch (e) {
+      ctx.addIssue({ code: "custom", path: ["name"], message: (e as Error).message });
+      return z.NEVER;
+    }
+    const base = BigInt(v.supply) * 10n ** BigInt(v.divisibility);
+    if (base > U128_MAX) {
+      ctx.addIssue({ code: "custom", path: ["supply"], message: "Supply too large for a Rune" });
+      return z.NEVER;
+    }
+    return { ...v, ...parsed, supplyBase: base };
+  });
+
+export type LaunchInput = z.infer<typeof launchInput>;
