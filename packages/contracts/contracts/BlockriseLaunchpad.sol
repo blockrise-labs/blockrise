@@ -1,0 +1,198 @@
+// SPDX-License-Identifier: MIT
+pragma solidity 0.8.28;
+
+import {Initializable} from "@openzeppelin/contracts-upgradeable/proxy/utils/Initializable.sol";
+import {UUPSUpgradeable} from "@openzeppelin/contracts-upgradeable/proxy/utils/UUPSUpgradeable.sol";
+import {AccessControlUpgradeable} from "@openzeppelin/contracts-upgradeable/access/AccessControlUpgradeable.sol";
+import {PausableUpgradeable} from "@openzeppelin/contracts-upgradeable/utils/PausableUpgradeable.sol";
+import {BeaconProxy} from "@openzeppelin/contracts/proxy/beacon/BeaconProxy.sol";
+import {BlockriseRune} from "./BlockriseRune.sol";
+import {IBlockriseCurve} from "./interfaces/IBlockriseCurve.sol";
+
+/// @title BlockriseLaunchpad
+/// @notice Registry, reserve ledger and bridge controller for Runes held in Blockrise custody.
+contract BlockriseLaunchpad is Initializable, UUPSUpgradeable, AccessControlUpgradeable, PausableUpgradeable {
+    bytes32 public constant ATTESTER_ROLE = keccak256("ATTESTER_ROLE");
+
+    enum ReleaseStatus {
+        None,
+        Pending,
+        Released,
+        Refunded
+    }
+
+    struct Release {
+        address user;
+        address token;
+        uint256 amount;
+        ReleaseStatus status;
+        string btcAddress;
+    }
+
+    struct Activation {
+        string runeId;
+        string spacedRune;
+        string ticker;
+        uint8 divisibility;
+        uint256 supply;
+        bytes32 etchTxid;
+    }
+
+    error RuneAlreadyActive();
+    error UnknownToken();
+    error BadDivisibility();
+    error BadAmount();
+    error BadBtcAddress();
+    error OutpointUsed();
+    error ReserveExceeded();
+    error BadReleaseStatus();
+
+    address public runeBeacon;
+    IBlockriseCurve public curve;
+    mapping(bytes32 runeKey => address token) public tokenOf;
+    mapping(address token => uint256 reserve) public reserveOf;
+    mapping(bytes32 outpoint => bool used) public outpointUsed;
+    mapping(uint256 id => Release) public releases;
+    uint256 public nextReleaseId;
+    address[] public allTokens;
+    mapping(address token => bool) public isRuneToken;
+
+    event RuneActivated(
+        address indexed token, string runeId, string spacedRune, string ticker, uint8 divisibility, uint256 supply, bytes32 etchTxid, address pool
+    );
+    event ReserveAttested(address indexed token, uint256 reserve, uint256 supply, bytes32 btcRef);
+    event BridgeMinted(address indexed token, address indexed to, uint256 runeAmount, uint256 tokenAmount, bytes32 btcTxid, uint32 vout);
+    event ReleaseRequested(uint256 indexed id, address indexed token, address indexed user, uint256 tokenAmount, uint256 runeAmount, string btcAddress);
+    event ReleaseConfirmed(uint256 indexed id, bytes32 btcTxid);
+    event ReleaseRefunded(uint256 indexed id, string reason);
+
+    /// @custom:oz-upgrades-unsafe-allow constructor
+    constructor() {
+        _disableInitializers();
+    }
+
+    function initialize(address admin, address attester, address runeBeacon_, address curve_) external initializer {
+        if (runeBeacon_ == address(0) || curve_ == address(0)) revert UnknownToken();
+        __AccessControl_init();
+        __Pausable_init();
+        _grantRole(DEFAULT_ADMIN_ROLE, admin);
+        _grantRole(ATTESTER_ROLE, attester);
+        runeBeacon = runeBeacon_;
+        curve = IBlockriseCurve(curve_);
+    }
+
+    function runeKey(string memory runeId) public pure returns (bytes32) {
+        return keccak256(bytes(runeId));
+    }
+
+    function tokenCount() external view returns (uint256) {
+        return allTokens.length;
+    }
+
+    /// @notice Activate the ERC-20 market for a Rune whose full premine sits in verified custody.
+    function activateRune(Activation calldata a) external onlyRole(ATTESTER_ROLE) whenNotPaused returns (address token) {
+        bytes32 key = runeKey(a.runeId);
+        if (tokenOf[key] != address(0)) revert RuneAlreadyActive();
+        if (a.divisibility > 18) revert BadDivisibility();
+        if (a.supply == 0) revert BadAmount();
+
+        bytes memory init = abi.encodeCall(
+            BlockriseRune.initialize,
+            (a.spacedRune, a.ticker, a.runeId, a.spacedRune, a.divisibility, address(this), address(curve))
+        );
+        token = address(new BeaconProxy(runeBeacon, init));
+        tokenOf[key] = token;
+        isRuneToken[token] = true;
+        allTokens.push(token);
+
+        address pool = curve.poolFor(token);
+        BlockriseRune(token).setPool(pool);
+
+        uint256 tokenSupply = a.supply * BlockriseRune(token).scale();
+        reserveOf[token] = tokenSupply;
+        BlockriseRune(token).mint(address(curve), tokenSupply);
+        curve.createMarket(token, tokenSupply);
+
+        emit RuneActivated(token, a.runeId, a.spacedRune, a.ticker, a.divisibility, a.supply, a.etchTxid, pool);
+        emit ReserveAttested(token, tokenSupply, tokenSupply, a.etchTxid);
+    }
+
+    /// @notice Record the custody balance observed on Bitcoin; mints stay blocked while reserve < supply.
+    function attestReserve(address token, uint256 runeAmount, bytes32 btcRef) external onlyRole(ATTESTER_ROLE) {
+        _requireToken(token);
+        uint256 reserve = runeAmount * BlockriseRune(token).scale();
+        reserveOf[token] = reserve;
+        emit ReserveAttested(token, reserve, BlockriseRune(token).totalSupply(), btcRef);
+    }
+
+    /// @notice Mint representation tokens for a confirmed Rune deposit into custody.
+    function bridgeMint(address token, address to, uint256 runeAmount, bytes32 btcTxid, uint32 vout)
+        external
+        onlyRole(ATTESTER_ROLE)
+        whenNotPaused
+    {
+        _requireToken(token);
+        if (runeAmount == 0 || to == address(0)) revert BadAmount();
+        bytes32 outpoint = keccak256(abi.encode(btcTxid, vout));
+        if (outpointUsed[outpoint]) revert OutpointUsed();
+        outpointUsed[outpoint] = true;
+
+        BlockriseRune rune = BlockriseRune(token);
+        uint256 amount = runeAmount * rune.scale();
+        uint256 reserve = reserveOf[token] + amount;
+        if (rune.totalSupply() + amount > reserve) revert ReserveExceeded();
+        reserveOf[token] = reserve;
+        rune.mint(to, amount);
+
+        emit BridgeMinted(token, to, runeAmount, amount, btcTxid, vout);
+        emit ReserveAttested(token, reserve, rune.totalSupply(), btcTxid);
+    }
+
+    /// @notice Burn representation tokens and queue the matching Rune release to a Bitcoin address.
+    function requestRelease(address token, uint256 amount, string calldata btcAddress) external whenNotPaused returns (uint256 id) {
+        _requireToken(token);
+        BlockriseRune rune = BlockriseRune(token);
+        uint256 s = rune.scale();
+        if (amount == 0 || amount % s != 0) revert BadAmount();
+        uint256 len = bytes(btcAddress).length;
+        if (len < 14 || len > 90) revert BadBtcAddress();
+
+        rune.burn(msg.sender, amount);
+        id = nextReleaseId++;
+        releases[id] = Release(msg.sender, token, amount, ReleaseStatus.Pending, btcAddress);
+        emit ReleaseRequested(id, token, msg.sender, amount, amount / s, btcAddress);
+    }
+
+    function confirmRelease(uint256 id, bytes32 btcTxid) external onlyRole(ATTESTER_ROLE) {
+        Release storage r = releases[id];
+        if (r.status != ReleaseStatus.Pending) revert BadReleaseStatus();
+        r.status = ReleaseStatus.Released;
+        uint256 reserve = reserveOf[r.token] - r.amount;
+        reserveOf[r.token] = reserve;
+        emit ReleaseConfirmed(id, btcTxid);
+        emit ReserveAttested(r.token, reserve, BlockriseRune(r.token).totalSupply(), btcTxid);
+    }
+
+    /// @notice Return burned tokens when a release cannot be sent on Bitcoin (e.g. invalid address).
+    function refundRelease(uint256 id, string calldata reason) external onlyRole(ATTESTER_ROLE) {
+        Release storage r = releases[id];
+        if (r.status != ReleaseStatus.Pending) revert BadReleaseStatus();
+        r.status = ReleaseStatus.Refunded;
+        BlockriseRune(r.token).mint(r.user, r.amount);
+        emit ReleaseRefunded(id, reason);
+    }
+
+    function pause() external onlyRole(DEFAULT_ADMIN_ROLE) {
+        _pause();
+    }
+
+    function unpause() external onlyRole(DEFAULT_ADMIN_ROLE) {
+        _unpause();
+    }
+
+    function _requireToken(address token) private view {
+        if (!isRuneToken[token]) revert UnknownToken();
+    }
+
+    function _authorizeUpgrade(address) internal override onlyRole(DEFAULT_ADMIN_ROLE) {}
+}

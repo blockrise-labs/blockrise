@@ -1,0 +1,231 @@
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "esm"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum LaunchStatus {
+  AWAITING_FUNDS
+  COMMIT_CONFIRMING
+  REVEAL_BROADCAST
+  VERIFYING_RESERVE
+  ACTIVATING
+  LIVE
+  EXPIRED
+  FAILED
+  REFUNDED
+}
+
+enum MarketStatus {
+  TRADING
+  GRADUATING
+  GRADUATED
+}
+
+enum DepositStatus {
+  AWAITING
+  CREDITED
+  EXPIRED
+}
+
+enum CreditStatus {
+  CONFIRMING
+  MINTING
+  MINTED
+  FAILED
+}
+
+enum ReleaseStatus {
+  PENDING
+  BROADCAST
+  CONFIRMED
+  REFUNDED
+  FAILED
+}
+
+model Launch {
+  id               String        @id @default(cuid())
+  seq              Int           @unique @default(autoincrement())
+  rune             String
+  spacedRune       String
+  spacers          Int
+  ticker           String
+  symbol           String
+  divisibility     Int
+  supply           Decimal       @db.Decimal(78, 0)
+  creatorEvm       String
+  refundBtcAddress String
+  commitAddress    String        @unique
+  commitAmountSats BigInt
+  feeRate          Int
+  commitTxid       String?
+  commitVout       Int?
+  commitHeight     Int?
+  revealTxid       String?
+  revealHex        String?
+  revealHeight     Int?
+  runeId           String?       @unique
+  tokenAddress     String?       @unique
+  activationTx     String?
+  refundTxid       String?
+  status           LaunchStatus  @default(AWAITING_FUNDS)
+  statusNote       String?
+  expiresAt        DateTime
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+  events           LaunchEvent[]
+
+  @@index([status])
+  @@index([rune])
+}
+
+model LaunchEvent {
+  id        Int          @id @default(autoincrement())
+  launchId  String
+  launch    Launch       @relation(fields: [launchId], references: [id], onDelete: Cascade)
+  status    LaunchStatus
+  note      String
+  ref       String?
+  createdAt DateTime     @default(now())
+
+  @@index([launchId, createdAt])
+}
+
+model Market {
+  token        String       @id
+  runeId       String       @unique
+  spacedRune   String
+  ticker       String
+  divisibility Int
+  supply       Decimal      @db.Decimal(78, 0)
+  curveTokens  Decimal      @db.Decimal(78, 0)
+  lpTokens     Decimal      @db.Decimal(78, 0)
+  virtualWeth  Decimal      @db.Decimal(78, 0)
+  virtualToken Decimal      @db.Decimal(78, 0)
+  realWeth     Decimal      @db.Decimal(78, 0)
+  tokensLeft   Decimal      @db.Decimal(78, 0)
+  target       Decimal      @db.Decimal(78, 0)
+  lastPrice    Decimal      @db.Decimal(78, 0)
+  volumeWeth   Decimal      @default(0) @db.Decimal(78, 0)
+  tradeCount   Int          @default(0)
+  reserve      Decimal      @db.Decimal(78, 0)
+  totalSupply  Decimal      @db.Decimal(78, 0)
+  pool         String
+  status       MarketStatus @default(TRADING)
+  etchTxid     String
+  createdTx    String
+  createdBlock Int
+  createdAt    DateTime
+  graduatedTx  String?
+  graduatedAt  DateTime?
+  lpLiquidity  Decimal?     @db.Decimal(78, 0)
+  trades       Trade[]
+}
+
+model Trade {
+  id              String   @id
+  token           String
+  market          Market   @relation(fields: [token], references: [token], onDelete: Cascade)
+  trader          String
+  isBuy           Boolean
+  wethAmount      Decimal  @db.Decimal(78, 0)
+  tokenAmount     Decimal  @db.Decimal(78, 0)
+  fee             Decimal  @db.Decimal(78, 0)
+  priceAfter      Decimal  @db.Decimal(78, 0)
+  realWethAfter   Decimal  @db.Decimal(78, 0)
+  tokensLeftAfter Decimal  @db.Decimal(78, 0)
+  txHash          String
+  blockNumber     Int
+  timestamp       DateTime
+
+  @@index([token, timestamp])
+  @@index([trader])
+}
+
+model ReserveAttestation {
+  id          String   @id
+  token       String
+  reserve     Decimal  @db.Decimal(78, 0)
+  supply      Decimal  @db.Decimal(78, 0)
+  btcRef      String
+  txHash      String
+  blockNumber Int
+  timestamp   DateTime
+
+  @@index([token, blockNumber])
+}
+
+model Deposit {
+  id             String          @id @default(cuid())
+  seq            Int             @unique @default(autoincrement())
+  token          String
+  runeId         String
+  evmRecipient   String
+  depositAddress String          @unique
+  status         DepositStatus   @default(AWAITING)
+  expiresAt      DateTime
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+  credits        DepositCredit[]
+
+  @@index([evmRecipient])
+}
+
+model DepositCredit {
+  id            String       @id
+  depositId     String
+  deposit       Deposit      @relation(fields: [depositId], references: [id], onDelete: Cascade)
+  txid          String
+  vout          Int
+  runeAmount    Decimal      @db.Decimal(78, 0)
+  confirmations Int          @default(0)
+  status        CreditStatus @default(CONFIRMING)
+  mintTx        String?
+  note          String?
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+}
+
+model Release {
+  id          Int           @id
+  token       String
+  user        String
+  tokenAmount Decimal       @db.Decimal(78, 0)
+  runeAmount  Decimal       @db.Decimal(78, 0)
+  btcAddress  String
+  status      ReleaseStatus @default(PENDING)
+  requestTx   String
+  btcTxid     String?
+  btcHex      String?
+  confirmTx   String?
+  refundTx    String?
+  note        String?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  @@index([user])
+  @@index([status])
+}
+
+model ReserveCheck {
+  id            Int      @id @default(autoincrement())
+  token         String
+  runeId        String
+  custodyAmount Decimal  @db.Decimal(78, 0)
+  supplyRune    Decimal  @db.Decimal(78, 0)
+  ok            Boolean
+  utxos         Json
+  checkedAt     DateTime @default(now())
+
+  @@index([token, checkedAt])
+}
+
+model Cursor {
+  key       String   @id
+  block     Int
+  updatedAt DateTime @updatedAt
+}

@@ -1,0 +1,85 @@
+// Bitcoin transaction builders for etching reveals, refunds and Rune releases.
+import { schnorr } from "@noble/curves/secp256k1.js";
+import { SigHash, TaprootControlBlock, Transaction } from "@scure/btc-signer";
+import { btcNetwork, commitPayment, DUST_SATS, encodeRunestone, runestoneScript, type BtcNet, type Edict, type Etching } from "@blockrise/shared";
+
+export type Outpoint = { txid: string; vout: number; value: number };
+
+/** Reveal spends the commit through its tapscript leaf and sends the whole premine to the custody output. */
+export function buildReveal(p: {
+  net: BtcNet;
+  masterPubHex: string;
+  seq: number;
+  etching: Etching;
+  commit: Outpoint;
+  childPriv: Uint8Array;
+  custodyAddress: string;
+  feeSats: number;
+}) {
+  const pay = commitPayment(p.net, p.masterPubHex, p.seq, p.etching.rune);
+  const value = BigInt(p.commit.value);
+  const out0 = value - BigInt(p.feeSats);
+  if (out0 < BigInt(DUST_SATS)) throw new Error("commit underfunded for reveal");
+  const tx = new Transaction({ allowUnknownOutputs: true });
+  tx.addInput({ txid: p.commit.txid, index: p.commit.vout, witnessUtxo: { script: pay.script, amount: value } });
+  tx.addOutputAddress(p.custodyAddress, out0, btcNetwork(p.net));
+  tx.addOutput({ script: runestoneScript(encodeRunestone({ etching: p.etching })), amount: 0n });
+  const [cb, leafWithVersion] = pay.tapLeafScript![0]!;
+  const leaf = leafWithVersion.subarray(0, -1);
+  const msg = tx.preimageWitnessV1(0, [pay.script], SigHash.DEFAULT, [value], -1, leaf, 0xc0);
+  const sig = schnorr.sign(msg, p.childPriv);
+  tx.updateInput(0, { finalScriptWitness: [sig, leaf, TaprootControlBlock.encode(cb)] }, true);
+  return { hex: tx.hex, txid: tx.id, vsize: tx.vsize };
+}
+
+/** Key-path refund of an unused commit output back to the creator. */
+export function buildCommitRefund(p: {
+  net: BtcNet;
+  masterPubHex: string;
+  seq: number;
+  rune: string;
+  commit: Outpoint;
+  childPriv: Uint8Array;
+  to: string;
+  feeRate: number;
+}) {
+  const pay = commitPayment(p.net, p.masterPubHex, p.seq, p.rune);
+  const fee = BigInt(Math.ceil(120 * p.feeRate));
+  const amount = BigInt(p.commit.value) - fee;
+  if (amount < BigInt(DUST_SATS)) throw new Error("commit too small to refund");
+  const tx = new Transaction();
+  tx.addInput({ txid: p.commit.txid, index: p.commit.vout, witnessUtxo: { script: pay.script, amount: BigInt(p.commit.value) }, tapInternalKey: pay.tapInternalKey, tapMerkleRoot: pay.tapMerkleRoot });
+  tx.addOutputAddress(p.to, amount, btcNetwork(p.net));
+  tx.signIdx(p.childPriv, 0);
+  tx.finalize();
+  return { hex: tx.hex, txid: tx.id };
+}
+
+export type SpendInput = Outpoint & { script: Uint8Array; priv: Uint8Array };
+
+/** Sends `edict.amount` of a Rune to `to`; all other runes and BTC change return to custody via the pointer. */
+export function buildRelease(p: {
+  net: BtcNet;
+  inputs: SpendInput[];
+  to: string;
+  edict: Edict;
+  changeAddress: string;
+  feeRate: number;
+}) {
+  const make = (fee: bigint) => {
+    const tx = new Transaction({ allowUnknownOutputs: true });
+    for (const i of p.inputs) tx.addInput({ txid: i.txid, index: i.vout, witnessUtxo: { script: i.script, amount: BigInt(i.value) } });
+    const total = p.inputs.reduce((s, i) => s + BigInt(i.value), 0n);
+    const change = total - BigInt(DUST_SATS) - fee;
+    if (change < BigInt(DUST_SATS)) throw new Error("insufficient custody BTC for release fees");
+    tx.addOutputAddress(p.to, BigInt(DUST_SATS), btcNetwork(p.net));
+    tx.addOutput({ script: runestoneScript(encodeRunestone({ edicts: [p.edict], pointer: 2 })), amount: 0n });
+    tx.addOutputAddress(p.changeAddress, change, btcNetwork(p.net));
+    p.inputs.forEach((i, idx) => tx.signIdx(i.priv, idx));
+    tx.finalize();
+    return tx;
+  };
+  const draft = make(BigInt(Math.ceil(400 * p.feeRate)));
+  const tx = make(BigInt(Math.ceil((draft.vsize + 2) * p.feeRate)));
+  return { hex: tx.hex, txid: tx.id, vsize: tx.vsize };
+}

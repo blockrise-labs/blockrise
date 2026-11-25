@@ -1,0 +1,64 @@
+{
+  "network": "robinhoodTestnet",
+  "chainId": 46630,
+  "deployedAt": "2026-11-25T17:34:32.644Z",
+  "startBlock": 157878488,
+  "weth": "0x7943e237c7F95DA44E0301572D358911207852Fa",
+  "dexFactory": "0x53Eaa0049FF48d3C1c1604fc5241c91d30e2e69a",
+  "dexRouter": "0xB48af5a0e39eFd8f7Db46657d29A079eF3bd793C",
+  "pairInitCodeHash": "0x96e8ac4277198ff8b6f785478aa9a39f403cb768dd02cbee326c3e7da348845f",
+  "feeBps": 100,
+  "graduationTarget": "500000000000000",
+  "contracts": {
+    "BlockriseLaunchpad": {
+      "proxy": "0xE0aB40bF3288eA4cE3B50F0814ed6E0239E8FE51",
+      "implementation": "0xBE68F40128dDd297F4fAB9713B8ea8829c26dA9a"
+    },
+    "BlockriseCurve": {
+      "proxy": "0x00F485E46d4930b824661D9493Fb8954D9C04adc",
+      "implementation": "0xDd1c958Bb960FA5410D0a29084f0b14CE4678B42"
+    },
+    "BlockriseRune": {
+      "beacon": "0x1B8eB809D6162Ed02EcD6cBaC7705Fbeb89927C6",
+      "implementation": "0xa0dC0337F85D739E2cb920C56d3cC27e218Ab5ff"
+    }
+  },
+  "totalCostWei": "359114530000000",
+  "txs": [
+    {
+      "label": "UniswapV2Factory",
+      "hash": "0x4288a1637a5d3d60701a6b292ae069e4854fe1089e89215b6a8e8c2fee169d25",
+      "gasUsed": "7134984",
+      "gasPrice": "10000000",
+      "costWei": "71349840000000"
+    },
+    {
+      "label": "UniswapV2Router02",
+      "hash": "0x7474f4d855d00b3c8fe1176e0d2689a80809f8868c5d494a82af0ff4af244872",
+      "gasUsed": "9262524",
+      "gasPrice": "10000000",
+      "costWei": "92625240000000"
+    },
+    {
+      "label": "BlockriseCurve proxy",
+      "hash": "0x0fbeb0347f8881ea53bff6a8a875c9a326b036b864a317bc9e93fcf3b524ebbd",
+      "gasUsed": "1148684",
+      "gasPrice": "10000000",
+      "costWei": "11486840000000"
+    },
+    {
+      "label": "BlockriseLaunchpad proxy",
+      "hash": "0x4b5937522a7040b888b84e9c36c537654670553644d084f4b19f30898b698dea",
+      "gasUsed": "1047159",
+      "gasPrice": "10000000",
+      "costWei": "10471590000000"
+    },
+    {
+      "label": "curve.setLaunchpad",
+      "hash": "0xbf7882fe22370b60ac17bc30d1dc6f280e756d4a962d17cbc4a6a5aa2eaee614",
+      "gasUsed": "159722",
+      "gasPrice": "10000000",
+      "costWei": "1597220000000"
+    }
+  ]
+}
