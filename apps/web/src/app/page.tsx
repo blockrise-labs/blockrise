@@ -44,7 +44,7 @@ export default async function Home() {
       <section data-theme="dark" className="relative -mt-16 flex min-h-[100svh] flex-col overflow-hidden bg-[#020306] pt-16 text-fg">
         <HeroVisual />
         <div className="pointer-events-none absolute inset-x-0 bottom-0 h-40 bg-gradient-to-t from-[#020306] to-transparent" />
-        <div className="relative mx-auto flex w-full max-w-[1440px] flex-1 flex-col px-4 sm:px-8">
+        <div className="relative mx-auto flex w-full max-w-[2560px] flex-1 flex-col px-4 sm:px-8">
           <div className="flex flex-1 items-center py-16">
             <div className="max-w-[640px]">
               <Reveal>
@@ -78,7 +78,7 @@ export default async function Home() {
       </section>
 
       {/* 02 Thesis */}
-      <section className="mx-auto max-w-[1440px] px-4 py-24 sm:px-8">
+      <section className="mx-auto max-w-[2560px] px-4 py-24 sm:px-8">
         <Reveal>
           <SectionHead index="02" kicker="The thesis" title={<>The asset begins on Bitcoin.<br className="hidden sm:block" /> Its market moves on Robinhood Chain.</>}>
             Bitcoin is where a Rune is born and where its supply lives. Robinhood Chain is where it trades, with fast blocks, cheap gas and WETH liquidity. Blockrise joins the two with a reserve anyone can count.
@@ -94,7 +94,7 @@ export default async function Home() {
 
       {/* 03 Two chains */}
       <section className="border-y border-line bg-bg-deep/60 blueprint">
-        <div className="mx-auto max-w-[1440px] px-4 py-24 sm:px-8">
+        <div className="mx-auto max-w-[2560px] px-4 py-24 sm:px-8">
           <Reveal>
             <SectionHead index="03" kicker="Two chains, one asset" title="Bitcoin keeps the asset. Robinhood Chain runs the market.">
               A Rune&apos;s price on Blockrise is the price of that Rune in WETH, set by its own curve. It is not the price of BTC.
@@ -139,7 +139,7 @@ export default async function Home() {
       </section>
 
       {/* 04 Launch to DEX */}
-      <section className="mx-auto max-w-[1440px] px-4 py-24 sm:px-8">
+      <section className="mx-auto max-w-[2560px] px-4 py-24 sm:px-8">
         <Reveal>
           <SectionHead index="04" kicker="From launch to DEX" title="Seven steps, each one with a receipt">
             Every stage leaves a transaction you can open. The launch tracker shows them as they land.
@@ -150,7 +150,7 @@ export default async function Home() {
 
       {/* 05 Product preview */}
       <section className="border-y border-line bg-bg-deep/60">
-        <div className="mx-auto grid max-w-[1440px] gap-12 px-4 py-24 sm:px-8 lg:grid-cols-[0.8fr_1.2fr] lg:items-center">
+        <div className="mx-auto grid max-w-[2560px] gap-12 px-4 py-24 sm:px-8 lg:grid-cols-[0.8fr_1.2fr] lg:items-center">
           <Reveal>
             <SectionHead index="05" kicker="Product" title="Markets that show their work">
               Quote, slippage, price impact and curve progress before you sign. Trades, reserve attestations and both chains&apos; transactions after.
@@ -167,7 +167,7 @@ export default async function Home() {
       </section>
 
       {/* 06 Proof of reserves */}
-      <section className="mx-auto max-w-[1440px] px-4 py-24 sm:px-8">
+      <section className="mx-auto max-w-[2560px] px-4 py-24 sm:px-8">
         <div className="grid gap-12 lg:grid-cols-[0.8fr_1.2fr]">
           <Reveal>
             <SectionHead index="06" kicker="Proof of reserves" title="Supply can't outrun custody">
@@ -231,7 +231,7 @@ export default async function Home() {
 
       {/* 07 Bridge */}
       <section className="border-y border-line bg-bg-deep/60 blueprint">
-        <div className="mx-auto max-w-[1440px] px-4 py-24 sm:px-8">
+        <div className="mx-auto max-w-[2560px] px-4 py-24 sm:px-8">
           <Reveal>
             <SectionHead index="07" kicker="Bridge" title="Both directions, every txid on screen">
               Bring Runes in from any Bitcoin wallet, or burn the token and take the Runes back to Bitcoin.
@@ -264,7 +264,7 @@ export default async function Home() {
       </section>
 
       {/* Contracts */}
-      <section id="contracts" className="mx-auto max-w-[1440px] px-4 py-24 sm:px-8">
+      <section id="contracts" className="mx-auto max-w-[2560px] px-4 py-24 sm:px-8">
         <Reveal>
           <SectionHead index="08" kicker="Contracts" title="Every contract behind the app">
             Proxies keep their address through upgrades. Verification status is read live from the {NET.chain.name} explorer.
@@ -286,7 +286,7 @@ export default async function Home() {
 
       {/* 09 Roadmap */}
       <section className="border-t border-line bg-bg-deep/60">
-        <div className="mx-auto max-w-[1440px] px-4 py-24 sm:px-8">
+        <div className="mx-auto max-w-[2560px] px-4 py-24 sm:px-8">
           <Reveal>
             <SectionHead index="09" kicker="Roadmap" title={`What runs on ${NETWORK_KEY} today`}>
               Status comes from the same source the app uses. Live means the contracts, pages and worker for it are deployed and running on this network.

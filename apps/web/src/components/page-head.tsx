@@ -15,5 +15,5 @@ export function PageHead({ crumb, title, children, aside }: { crumb: string; tit
 }
 
 export function Shell({ children }: { children: ReactNode }) {
-  return <div className="mx-auto max-w-[1440px] px-4 pt-10 pb-24 sm:px-8">{children}</div>;
+  return <div className="mx-auto max-w-[2560px] px-4 pt-10 pb-24 sm:px-8">{children}</div>;
 }

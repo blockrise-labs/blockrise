@@ -5,7 +5,7 @@ import { NET, X_URL, DEPLOYMENT } from "@/lib/network";
 export function Footer() {
   return (
     <footer className="border-t border-line">
-      <div className="mx-auto grid max-w-[1440px] gap-10 px-4 py-12 sm:px-8 md:grid-cols-[1.4fr_1fr_1fr_1fr]">
+      <div className="mx-auto grid max-w-[2560px] gap-10 px-4 py-12 sm:px-8 md:grid-cols-[1.4fr_1fr_1fr_1fr]">
         <div>
           <div className="flex items-center gap-2.5">
             <Mark size={22} />
@@ -35,7 +35,7 @@ export function Footer() {
           </ul>
         </div>
       </div>
-      <div className="mx-auto max-w-[1440px] px-4 pb-8 font-mono text-xs text-fg-3 sm:px-8">© {new Date().getFullYear()} Blockrise</div>
+      <div className="mx-auto max-w-[2560px] px-4 pb-8 font-mono text-xs text-fg-3 sm:px-8">© {new Date().getFullYear()} Blockrise</div>
     </footer>
   );
 }
