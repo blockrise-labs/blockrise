@@ -12,10 +12,10 @@ type Check = { ok: boolean; reason?: string; minLength?: number; height?: number
 
 const field = "h-11 w-full rounded-[10px] border border-line bg-bg px-3 text-[15px] text-fg outline-none transition-colors placeholder:text-fg-3 focus:border-line-2";
 
-export function LaunchForm() {
+export function LaunchForm({ initialName = "" }: { initialName?: string }) {
   const router = useRouter();
   const { address } = useAccount();
-  const [v, setV] = useState({ name: "", ticker: "", supply: "21000000", divisibility: "0", symbol: "", refundBtcAddress: "" });
+  const [v, setV] = useState({ name: initialName, ticker: "", supply: "21000000", divisibility: "0", symbol: "", refundBtcAddress: "" });
   const [check, setCheck] = useState<Check | null>(null);
   const [checking, setChecking] = useState(false);
   const [err, setErr] = useState<{ field?: string; text: string } | null>(null);

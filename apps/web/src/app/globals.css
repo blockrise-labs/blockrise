@@ -76,6 +76,7 @@
   --color-warn: var(--warn);
   --font-sans: var(--font-geist), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+  --font-display: var(--font-display-face), var(--font-geist), ui-sans-serif, sans-serif;
   --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
@@ -96,10 +97,13 @@ body {
   background: color-mix(in srgb, var(--btc) 35%, transparent);
 }
 
-:focus-visible {
-  outline: 2px solid var(--btc-ink);
-  outline-offset: 2px;
-  border-radius: 6px;
+/* Base layer, so a utility like focus-visible:outline-none can hand focus styling to a parent. */
+@layer base {
+  :focus-visible {
+    outline: 2px solid var(--btc-ink);
+    outline-offset: 2px;
+    border-radius: 6px;
+  }
 }
 
 .num {
@@ -140,11 +144,71 @@ body {
   border-right: 1px solid;
 }
 
+/* Cursor spotlight on interactive surfaces; position comes from <Spotlight />. */
+@property --spot {
+  syntax: "<number>";
+  initial-value: 0;
+  inherits: false;
+}
+.spot {
+  --spot: 0;
+  background-image: radial-gradient(420px circle at var(--mx, 50%) var(--my, 50%), color-mix(in srgb, var(--fg) calc(var(--spot) * 5%), transparent), transparent 65%);
+  transition: --spot 0.25s var(--ease-out-soft), border-color 0.15s var(--ease-out-soft);
+}
+.spot:hover {
+  --spot: 1;
+  border-color: var(--line-2);
+}
+
+/* A single light sweep across primary actions on hover. */
+.sheen {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+.sheen::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(105deg, transparent 35%, rgb(255 255 255 / 0.35) 50%, transparent 65%);
+  transform: translateX(-110%);
+  transition: transform 0.6s var(--ease-out-soft);
+  pointer-events: none;
+}
+.sheen:hover::after {
+  transform: translateX(110%);
+}
+
+.font-display {
+  font-optical-sizing: auto;
+  font-variation-settings: "wdth" 96;
+}
+
+@keyframes marquee {
+  to {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+.marquee {
+  animation: marquee 70s linear infinite;
+}
+.marquee:hover {
+  animation-play-state: paused;
+}
+
+@keyframes flow {
+  to {
+    stroke-dashoffset: -24;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
   *::after {
     animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
 }

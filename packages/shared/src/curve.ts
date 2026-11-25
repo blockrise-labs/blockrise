@@ -59,4 +59,19 @@ export function progressBps(s: CurveState): bigint {
   return total > 0n ? (sold * BPS) / total : 0n;
 }
 
-export const minOut = (amount: bigint, slippageBps: bigint) => (amount * (BPS - slippageBps)) / BPS;
+/** State of a fresh market, mirroring BlockriseCurve.createMarket: 80% of supply on the curve, 20% reserved for the pool. */
+export function genesisState(supply: bigint, target: bigint, feeBps: bigint): CurveState {
+  const curveTokens = (supply * 8n) / 10n;
+  const lpTokens = supply - curveTokens;
+  return {
+    virtualWeth: (target * lpTokens) / (curveTokens - lpTokens),
+    virtualToken: (curveTokens * lpTokens) / (curveTokens - lpTokens),
+    realWeth: 0n,
+    tokensLeft: curveTokens,
+    lpTokens,
+    target,
+    feeBps,
+  };
+}
+
+export const minOut =(amount: bigint, slippageBps: bigint) => (amount * (BPS - slippageBps)) / BPS;

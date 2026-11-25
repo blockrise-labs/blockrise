@@ -15,7 +15,7 @@ export async function bitcoinTip(): Promise<number | null> {
 }
 
 export async function robinhoodBlock(): Promise<number | null> {
-  return cached("rh-block", 10_000, async () => Number(await rpcClient().getBlockNumber())).catch(() => null);
+  return cached("rh-block", 3_000, async () => Number(await rpcClient().getBlockNumber())).catch(() => null);
 }
 
 export type ContractRow = {

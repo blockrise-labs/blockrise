@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Mark } from "./ui/mark";
+import { XLogo } from "./ui/x-logo";
 import { NET, X_URL, DEPLOYMENT } from "@/lib/network";
 
 export function Footer() {
@@ -27,15 +28,16 @@ export function Footer() {
                 </a>
               </li>
             )}
-            <li>
-              <a className="text-fg-2 transition-colors hover:text-fg" href={X_URL} target="_blank" rel="noreferrer">
-                X · @BlockRiseTech
-              </a>
-            </li>
           </ul>
         </div>
       </div>
-      <div className="mx-auto max-w-[2560px] px-4 pb-8 font-mono text-xs text-fg-3 sm:px-8">© {new Date().getFullYear()} Blockrise</div>
+      <div className="mx-auto flex max-w-[2560px] items-center justify-between gap-4 px-4 pb-8 sm:px-8">
+        <span className="font-mono text-xs text-fg-3">© {new Date().getFullYear()} Blockrise</span>
+        <a href={X_URL} target="_blank" rel="noreferrer" aria-label="Blockrise on X" className="inline-flex h-9 items-center gap-2 rounded-lg border border-line px-3 text-sm text-fg-2 transition-colors duration-150 hover:border-line-2 hover:text-fg">
+          <XLogo className="size-[15px]" />
+          @BlockRiseTech
+        </a>
+      </div>
     </footer>
   );
 }

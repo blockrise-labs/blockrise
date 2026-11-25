@@ -1,5 +1,5 @@
 /** Blockrise four-petal mark: orange = Bitcoin, green = Robinhood Chain, ivory = balance. */
-const leaf = (x: number, y: number, s: number, R: number, r: number, flip: boolean) =>
+export const leaf = (x: number, y: number, s: number, R: number, r: number, flip: boolean) =>
   flip
     ? `M${x + r} ${y}H${x + s - R}A${R} ${R} 0 0 1 ${x + s} ${y + R}V${y + s - r}A${r} ${r} 0 0 1 ${x + s - r} ${y + s}H${x + R}A${R} ${R} 0 0 1 ${x} ${y + s - R}V${y + r}A${r} ${r} 0 0 1 ${x + r} ${y}Z`
     : `M${x + R} ${y}H${x + s - r}A${r} ${r} 0 0 1 ${x + s} ${y + r}V${y + s - R}A${R} ${R} 0 0 1 ${x + s - R} ${y + s}H${x + r}A${r} ${r} 0 0 1 ${x} ${y + s - r}V${y + R}A${R} ${R} 0 0 1 ${x + R} ${y}Z`;

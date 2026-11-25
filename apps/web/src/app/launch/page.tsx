@@ -8,12 +8,14 @@ import { timeAgo } from "@/lib/format";
 import { DEPLOYMENT, NET } from "@/lib/network";
 import { fmtEth } from "@/lib/format";
 import { STATUS_COPY } from "@/lib/launch-status";
+import { finalRuneName } from "@/lib/rune-name";
 
 export const metadata: Metadata = { title: "Launch a Rune" };
 export const dynamic = "force-dynamic";
 
-export default async function LaunchPage() {
-  const launches = await recentLaunches(6).catch(() => []);
+export default async function LaunchPage({ searchParams }: { searchParams: Promise<{ name?: string | string[] }> }) {
+  const [launches, sp] = await Promise.all([recentLaunches(6).catch(() => []), searchParams]);
+  const initialName = finalRuneName(typeof sp.name === "string" ? sp.name : "");
   return (
     <Shell>
       <PageHead crumb={`Launch · Bitcoin ${NET.btcNetwork} → ${NET.chain.name}`} title="Launch a Rune">
@@ -21,7 +23,7 @@ export default async function LaunchPage() {
       </PageHead>
       <div className="mt-8 grid gap-4 lg:grid-cols-[1fr_400px]">
         <Panel ticks className="p-6 sm:p-8">
-          <LaunchForm />
+          <LaunchForm initialName={initialName} />
         </Panel>
         <div className="space-y-4">
           <Panel className="p-5">

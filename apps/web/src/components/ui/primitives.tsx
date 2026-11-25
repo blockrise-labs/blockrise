@@ -7,7 +7,7 @@ export { cx };
 
 type Variant = "primary" | "secondary" | "ghost" | "buy" | "sell";
 const variants: Record<Variant, string> = {
-  primary: "bg-ivory text-on-ivory hover:bg-ivory-2 shadow-[inset_0_1px_0_rgba(255,255,255,0.25)]",
+  primary: "sheen bg-ivory text-on-ivory hover:bg-ivory-2 shadow-[inset_0_1px_0_rgba(255,255,255,0.25)]",
   secondary: "bg-raised text-fg border border-line hover:bg-raised-2 hover:border-line-2 shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]",
   ghost: "text-fg-2 hover:text-fg hover:bg-raised",
   buy: "bg-rh text-[#10140a] hover:brightness-110 shadow-[inset_0_1px_0_rgba(255,255,255,0.3)]",
@@ -34,8 +34,8 @@ export function ButtonLink({ href, variant = "secondary", size = "md", className
   );
 }
 
-export function Panel({ className, ticks, ...p }: ComponentProps<"div"> & { ticks?: boolean }) {
-  return <div className={cx("rounded-2xl border border-line bg-surface", ticks && "ticks", className)} {...p} />;
+export function Panel({ className, ticks, spot, ...p }: ComponentProps<"div"> & { ticks?: boolean; spot?: boolean }) {
+  return <div className={cx("rounded-2xl border border-line bg-surface", ticks && "ticks", spot && "spot", className)} {...p} />;
 }
 
 /** Mono meta label: the instrument-panel voice of the UI. */
@@ -43,17 +43,37 @@ export function Meta({ className, ...p }: ComponentProps<"span">) {
   return <span className={cx("font-mono text-xs text-fg-3", className)} {...p} />;
 }
 
-export function SectionHead({ index, kicker, title, children, className }: { index: string; kicker: string; title: ReactNode; children?: ReactNode; className?: string }) {
+/** Section opener. `notes` fills the empty right side on wide screens with the section's technical spec, HUD style. */
+export function SectionHead({ index, kicker, title, children, className, notes }: { index: string; kicker: string; title: ReactNode; children?: ReactNode; className?: string; notes?: [string, string][] }) {
   return (
-    <div className={cx("max-w-2xl", className)}>
-      <div className="flex items-center gap-3 font-mono text-xs text-fg-3">
-        <span className="text-btc-ink">{index}</span>
-        <span className="h-px w-8 bg-line-2" />
-        <span>{kicker}</span>
+    <div className={cx("flex flex-col justify-between gap-8 xl:flex-row xl:items-end", className)}>
+      <div className="max-w-2xl">
+        <div className="flex items-center gap-3 font-mono text-xs text-fg-3">
+          <span className="text-btc-ink">{index}</span>
+          <span className="h-px w-8 bg-line-2" />
+          <span>{kicker}</span>
+        </div>
+        <h2 className="font-display mt-4 text-[32px] leading-[1.06] font-medium tracking-[-0.025em] text-fg sm:text-[44px]">{title}</h2>
+        {children && <div className="mt-4 text-[15px] leading-[1.6] text-fg-2 sm:text-base">{children}</div>}
       </div>
-      <h2 className="mt-4 text-[28px] leading-[1.15] font-medium tracking-[-0.02em] text-fg sm:text-[36px]">{title}</h2>
-      {children && <div className="mt-4 text-[15px] leading-[1.6] text-fg-2">{children}</div>}
+      {notes && <HudNotes notes={notes} className="hidden xl:grid" />}
     </div>
+  );
+}
+
+/** Bracketed key/value spec block: the instrument-panel annotations that sit beside a section. */
+export function HudNotes({ notes, className }: { notes: [string, string][]; className?: string }) {
+  return (
+    <dl className={cx("relative min-w-[300px] grid-cols-[auto_1fr] gap-x-6 gap-y-2 border-l border-line-2 py-1 pl-5 font-mono text-xs", className)}>
+      <span className="absolute top-0 -left-px h-2 w-2 border-t border-l border-fg-3" aria-hidden />
+      <span className="absolute bottom-0 -left-px h-2 w-2 border-b border-l border-fg-3" aria-hidden />
+      {notes.map(([k, v]) => (
+        <div key={k} className="contents">
+          <dt className="text-fg-3">{k}</dt>
+          <dd className="text-right text-fg-2">{v}</dd>
+        </div>
+      ))}
+    </dl>
   );
 }
 

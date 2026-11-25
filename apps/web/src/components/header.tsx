@@ -6,8 +6,9 @@ import { useEffect, useState } from "react";
 import { Mark } from "./ui/mark";
 import { cx } from "./ui/primitives";
 import { ThemeToggle } from "./theme-toggle";
+import { XLogo } from "./ui/x-logo";
 import { WalletButton } from "./wallet-button";
-import { IS_TESTNET } from "@/lib/network";
+import { IS_TESTNET, X_URL } from "@/lib/network";
 
 const LINKS = [
   { href: "/markets", label: "Markets" },
@@ -47,6 +48,9 @@ export function Header() {
           })}
         </nav>
         <div className="ml-auto flex items-center gap-2">
+          <a href={X_URL} target="_blank" rel="noreferrer" aria-label="Blockrise on X" className="grid size-8 place-items-center rounded-lg text-fg-3 transition-colors duration-150 hover:bg-raised hover:text-fg">
+            <XLogo className="size-[15px]" />
+          </a>
           <ThemeToggle />
           <div className="hidden sm:block">
             <WalletButton />
