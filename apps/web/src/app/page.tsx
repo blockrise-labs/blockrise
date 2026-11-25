@@ -349,9 +349,9 @@ function Telemetry({ btcHeight, rhBlock, verified, total, lead }: { btcHeight: n
       : { k: "Curve", v: `${(DEPLOYMENT?.feeBps ?? 100) / 100}% fee · 80/20 split` },
   ];
   return (
-    <div className="mb-8 grid grid-cols-2 overflow-hidden rounded-2xl border border-line bg-[#0a0c12]/80 backdrop-blur-md lg:grid-cols-4">
-      {cells.map((c, i) => (
-        <div key={c.k} className={cx("px-5 py-4", i % 2 === 1 && "border-l border-line", i >= 2 && "border-t border-line lg:border-t-0", i === 2 && "lg:border-l")}>
+    <div className="mb-8 grid grid-cols-1 gap-px overflow-hidden rounded-2xl border border-line bg-line min-[420px]:grid-cols-2 lg:grid-cols-4">
+      {cells.map((c) => (
+        <div key={c.k} className="bg-[#0a0c12] px-5 py-3 sm:py-4">
           <p className="flex items-center gap-2 font-mono text-xs text-fg-3">
             {c.tone && <span className={cx("size-1.5 rounded-full", c.tone === "btc" ? "bg-btc" : "bg-rh")} />}
             <span className="truncate">{c.k}</span>

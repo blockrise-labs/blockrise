@@ -29,7 +29,7 @@ export function Header() {
     return () => window.removeEventListener("scroll", on);
   }, []);
   return (
-    <header className={cx("sticky top-0 z-40 border-b transition-[background-color,border-color] duration-200", scrolled || open ? "border-line bg-bg/85 backdrop-blur-md" : "border-transparent bg-transparent")}>
+    <header className={cx("sticky top-0 z-40 border-b bg-bg/85 backdrop-blur-md transition-[border-color] duration-200", scrolled || open ? "border-line" : "border-transparent")}>
       <div className="mx-auto flex h-16 max-w-[1440px] items-center gap-6 px-4 sm:px-8">
         <Link href="/" className="flex items-center gap-2.5" aria-label="Blockrise home">
           <Mark size={24} />
