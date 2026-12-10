@@ -33,15 +33,15 @@ export function useHeroMode() {
   return { mode, live: mode === "3d" && ready, onReady, onFallback };
 }
 
-/** Star field behind the DOM stage; the 3D scene paints its own. */
-export function StarField({ className = "" }: { className?: string }) {
+/** CSS plasma behind the DOM stage: shows before the 3D scene fades in, and stays where WebGL can't run. */
+export function PlasmaFallback({ className = "" }: { className?: string }) {
   return (
-    <svg className={`absolute inset-0 h-full w-full ${className}`} viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice" aria-hidden>
-      <g fill="#e9edf7">
-        {Array.from({ length: 90 }, (_, i) => (
-          <circle key={i} cx={(i * 977) % 1440} cy={(i * 613) % 900} r={i % 13 === 0 ? 1.4 : 0.7} opacity={0.25 + ((i * 37) % 60) / 100} />
-        ))}
-      </g>
-    </svg>
+    <div className={`absolute inset-0 overflow-hidden ${className}`} aria-hidden>
+      <div className="absolute top-[52%] left-1/2 aspect-square w-[min(120vw,1100px)] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[radial-gradient(closest-side,#fff1dc_0%,#ffb36b_7%,#f46806_22%,rgba(160,40,0,0.55)_48%,rgba(80,16,0,0.18)_70%,transparent)] lg:left-[52%]" />
+      <div
+        className="absolute top-[52%] left-1/2 aspect-square w-[min(110vw,980px)] -translate-x-1/2 -translate-y-1/2 rounded-full opacity-60 mix-blend-screen lg:left-[52%]"
+        style={{ background: "repeating-conic-gradient(from 0deg, rgba(255,180,110,0.0) 0deg 9deg, rgba(255,150,70,0.22) 11deg, rgba(255,180,110,0) 14deg)", maskImage: "radial-gradient(closest-side, #000 30%, transparent 75%)", animation: "spin-slow 90s linear infinite" }}
+      />
+    </div>
   );
 }

@@ -79,7 +79,7 @@ export function PriceChart({ points, ticker }: { points: PricePoint[]; ticker: s
   const shown = hover ?? last;
   const change = first && last && first.price > 0 ? ((last.price - first.price) / first.price) * 100 : null;
   return (
-    <div className="rounded-2xl border border-line bg-surface">
+    <div className="rounded-xl border border-line bg-surface">
       <div className="flex flex-wrap items-end justify-between gap-4 px-5 pt-5">
         <div>
           <p className="font-mono text-xs text-fg-3">{ticker} / WETH{hover ? ` · ${new Date(hover.time * 1000).toLocaleString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}` : ""}</p>

@@ -69,7 +69,7 @@ export function CurvePlayground({ target, feeBps, live }: { target: string; feeB
   const setAmount = (frac: number) => setPos(Math.round((1000 * Math.log((Number(T) * frac) / Number(min))) / Math.log(Number(max) / Number(min))));
 
   return (
-    <div className="spot overflow-hidden rounded-2xl border border-line bg-surface">
+    <div className="spot overflow-hidden rounded-xl border border-line bg-surface">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-3">
         <p className="font-mono text-xs text-fg-3">Curve price vs supply sold</p>
         {live && (

@@ -15,7 +15,7 @@ export function ThemeToggle() {
     window.dispatchEvent(new CustomEvent("br-theme", { detail: next }));
   };
   return (
-    <button type="button" onClick={flip} aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} theme`} className="grid size-8 place-items-center rounded-lg text-fg-3 transition-colors duration-150 hover:bg-raised hover:text-fg">
+    <button type="button" onClick={flip} aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} theme`} className="grid size-9 place-items-center rounded-md text-fg-3 transition-colors duration-150 hover:bg-fg/[0.06] hover:text-fg">
       {theme === "dark" ? <Sun className="size-4" strokeWidth={1.5} /> : <Moon className="size-4" strokeWidth={1.5} />}
     </button>
   );

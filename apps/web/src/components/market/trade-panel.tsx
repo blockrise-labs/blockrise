@@ -145,7 +145,7 @@ export function TradePanel({ token, ticker, feeBps }: { token: Address; ticker: 
   else if (needsApproval) cta = `Approve ${side === "buy" ? "WETH" : ticker}`;
 
   return (
-    <div className="rounded-2xl border border-line bg-surface p-4">
+    <div className="rounded-xl border border-line bg-surface p-4">
       <div className="grid grid-cols-2 gap-1 rounded-[10px] bg-bg p-1" role="tablist">
         {(["buy", "sell"] as const).map((s) => (
           <button

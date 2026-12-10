@@ -1,6 +1,6 @@
 "use client";
-import { AnimatePresence, motion, useMotionValueEvent, useScroll, useTransform, type MotionValue } from "framer-motion";
-import { useRef, useState } from "react";
+import { motion, useReducedMotion } from "framer-motion";
+import { useEffect, useRef, useState } from "react";
 import { leaf } from "../ui/mark";
 import { cx } from "../ui/primitives";
 
@@ -18,9 +18,9 @@ const PIECES = [
   {
     chain: "Bitcoin",
     title: "Reserve in custody",
-    body: "The full premine is etched straight into a published custody address. Anyone can count it on a Bitcoin explorer. No IOU, no off-chain ledger.",
+    body: "The full premine lands in a published custody address. Anyone can count it on a Bitcoin explorer. No IOU, no off-chain ledger, no trust me bro.",
     spec: [["Premine", "100% of supply"], ["Where", "Public custody UTXOs"], ["Gate", "Index-checked before mint"]],
-    fill: ["#efe4d6", "#d5c6b3", "#b9a893"],
+    fill: ["#f4ead9", "#d5c6b3", "#b9a893"],
     from: { x: 90, y: -75, r: 24 },
     callout: "UTXO · custody",
   },
@@ -29,14 +29,14 @@ const PIECES = [
     title: "ERC-20 against the reserve",
     body: "BlockriseLaunchpad mints the token only after the Runes index shows the premine in custody, and rejects any mint that would push supply past the attested reserve.",
     spec: [["Units", "1 Rune unit = 10^(18−d)"], ["Cap", "Supply ≤ attested reserve"], ["Upgrades", "One beacon for every token"]],
-    fill: ["#d9cbb9", "#b7a797", "#978672"],
+    fill: ["#dcceb9", "#b7a797", "#978672"],
     from: { x: -95, y: 75, r: 22 },
     callout: "ERC-20 · beacon proxy",
   },
   {
     chain: "Robinhood Chain",
     title: "A live WETH market",
-    body: "80% of supply trades on a WETH bonding curve. When the curve fills, the other 20% and every bit of WETH it raised seed a Uniswap V2 pool at the closing price.",
+    body: "80% of supply trades on a WETH bonding curve. When the curve fills, the other 20% and every wei it raised seed a Uniswap V2 pool at the closing price, LP burned.",
     spec: [["Fee", "1% per trade"], ["Guard", "Slippage + quote expiry"], ["Exit", "LP tokens burned at graduation"]],
     fill: ["#c4e64a", "#a4c924", "#7f9d12"],
     from: { x: 95, y: 80, r: -26 },
@@ -53,94 +53,84 @@ const BOXES = [
   { x: S + G, y: S + G, flip: false },
 ];
 
-export function FourPieces() {
-  const ref = useRef<HTMLDivElement>(null);
-  const { scrollYProgress } = useScroll({ target: ref, offset: ["start start", "end end"] });
+/** Evmos feature frame: a sticky media panel on the left, the numbered pieces on the right of a hairline. */
+export function FourPieces({ feeLabel }: { feeLabel: string }) {
   const [active, setActive] = useState(0);
-  useMotionValueEvent(scrollYProgress, "change", (v) => setActive(Math.min(3, Math.max(0, Math.floor(v * 4.6)))));
-  const done = useTransform(scrollYProgress, [0.78, 0.9], [0, 1]);
-
+  const items = useRef<(HTMLLIElement | null)[]>([]);
+  useEffect(() => {
+    const io = new IntersectionObserver(
+      (es) => {
+        for (const e of es) if (e.isIntersecting) setActive(Number((e.target as HTMLElement).dataset.i));
+      },
+      { rootMargin: "-45% 0px -45% 0px" },
+    );
+    items.current.forEach((el) => el && io.observe(el));
+    return () => io.disconnect();
+  }, []);
   return (
-    <>
-      {/* Desktop: pinned assembly driven by scroll */}
-      <div ref={ref} className="relative hidden h-[320vh] lg:block">
-        <div className="sticky top-16 grid h-[calc(100svh-4rem)] grid-cols-[1fr_1.1fr] items-center gap-12 overflow-hidden">
-          <div>
-            <ol className="flex gap-2" aria-label="Pieces">
-              {PIECES.map((p, i) => (
-                <li key={p.title}>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const el = ref.current;
-                      if (!el) return;
-                      const start = el.getBoundingClientRect().top + window.scrollY;
-                      window.scrollTo({ top: start + ((i + 0.5) / 4.6) * (el.offsetHeight - window.innerHeight), behavior: "smooth" });
-                    }}
-                    className={cx("h-8 rounded-lg border px-3 font-mono text-xs transition-colors duration-150", i === active ? "border-line-2 bg-raised text-fg" : "border-line text-fg-3 hover:text-fg-2")}
-                  >
-                    0{i + 1}
-                  </button>
-                </li>
-              ))}
-            </ol>
-            <AnimatePresence mode="wait">
-              <motion.div key={active} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }} className="mt-10 max-w-xl">
-                <Piece i={active} />
-              </motion.div>
-            </AnimatePresence>
+    <div className="frame grid rounded-xl lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+      <div className="relative border-b border-line p-3 lg:border-r lg:border-b-0">
+        <div className="sticky top-24 overflow-hidden rounded-lg bg-bg-deep" data-theme="dark">
+          <div className="plasma-blob -top-1/4 -left-1/4 size-[90%]" aria-hidden />
+          <div className="plasma-blob ember -right-1/4 -bottom-1/3 size-[80%]" aria-hidden />
+          <div className="relative aspect-square max-h-[calc(100svh-8rem)] w-full sm:aspect-[5/4] lg:aspect-square">
+            <Assembly active={active} />
           </div>
-          <Assembly progress={scrollYProgress} done={done} active={active} />
+          <p className="label absolute top-4 left-4 text-fg-3">Asset · {String(active + 1).padStart(3, "0")}</p>
+          <p className="label absolute right-4 bottom-4 text-fg-3">Four pieces · one asset</p>
         </div>
       </div>
-
-      {/* Mobile and tablet: the same four pieces, stacked */}
-      <ol className="grid gap-4 md:grid-cols-2 lg:hidden">
+      <ol className="relative">
         {PIECES.map((p, i) => (
-          <li key={p.title} className="spot rounded-2xl border border-line bg-surface p-5">
-            <div className="flex items-start justify-between">
-              <MiniMark highlight={i} />
-              <span className="font-mono text-xs text-fg-3">0{i + 1}</span>
-            </div>
-            <div className="mt-5">
-              <Piece i={i} compact />
-            </div>
+          <li
+            key={p.title}
+            ref={(el) => {
+              items.current[i] = el;
+            }}
+            data-i={i}
+            className="flex flex-col justify-center border-b border-line px-6 py-14 last:border-0 sm:px-10 lg:min-h-[64vh] lg:px-14"
+          >
+            <Piece i={i} lit={i === active} fee={feeLabel} />
           </li>
         ))}
       </ol>
-    </>
+    </div>
   );
 }
 
-function Piece({ i, compact }: { i: number; compact?: boolean }) {
+function Piece({ i, lit, fee }: { i: number; lit: boolean; fee: string }) {
   const p = PIECES[i]!;
   const btc = p.chain === "Bitcoin";
   return (
-    <>
-      <p className={cx("font-mono text-xs", btc ? "text-btc-ink" : "text-rh-ink")}>
-        Piece 0{i + 1} · {p.chain}
-      </p>
-      <h3 className={cx("font-display mt-3 font-medium tracking-[-0.02em] text-fg", compact ? "text-2xl" : "text-[40px] leading-[1.05]")}>{p.title}</h3>
-      <p className={cx("mt-4 text-fg-2", compact ? "text-sm leading-6" : "text-[17px] leading-7")}>{p.body}</p>
-      <dl className="mt-6 grid gap-2 border-t border-line pt-4 font-mono text-xs">
-        {p.spec.map(([k, v]) => (
-          <div key={k} className="flex justify-between gap-4">
-            <dt className="text-fg-3">{k}</dt>
-            <dd className="text-right text-fg-2">{v}</dd>
-          </div>
-        ))}
-      </dl>
-    </>
+    <div className={cx("grid grid-cols-[1fr_auto] gap-6 transition-opacity duration-500", lit ? "opacity-100" : "lg:opacity-45")}>
+      <div>
+        <p className={cx("text-[15px] font-medium", btc ? "text-btc-ink" : "text-rh-ink")}>{p.chain}</p>
+        <h3 className="mt-2 text-[clamp(28px,2.8vw,44px)] leading-[1.05] font-medium tracking-[-0.025em] text-fg">{p.title}</h3>
+        <p className="mt-4 max-w-xl text-[15px] leading-7 text-fg-2">{p.body}</p>
+        <dl className="mt-6 grid max-w-xl gap-2 border-t border-line pt-4 font-mono text-xs">
+          {p.spec.map(([k, v]) => (
+            <div key={k} className="flex justify-between gap-4">
+              <dt className="text-fg-3">{k}</dt>
+              <dd className="text-right text-fg-2">{k === "Fee" ? `${fee} per trade` : v}</dd>
+            </div>
+          ))}
+        </dl>
+      </div>
+      <span className="label flex items-center gap-2 self-center text-fg-3">
+        {String(i + 1).padStart(3, "0")}
+        <span className={cx("h-px transition-[width,background-color] duration-500", lit ? "w-10 bg-btc" : "w-6 bg-line-2")} />
+      </span>
+    </div>
   );
 }
 
-function Assembly({ progress, done, active }: { progress: MotionValue<number>; done: MotionValue<number>; active: number }) {
+function Assembly({ active }: { active: number }) {
   return (
-    <div className="relative mx-auto aspect-square w-full max-w-[min(68vh,640px)]">
-      {/* Instrument rings and crosshair behind the mark */}
-      <svg viewBox="0 0 400 400" className="absolute inset-0 h-full w-full text-line-2" aria-hidden>
+    <div className="absolute inset-[8%]">
+      <svg viewBox="0 0 400 400" className="absolute inset-0 h-full w-full text-fg/20" aria-hidden>
         <circle cx="200" cy="200" r="190" fill="none" stroke="currentColor" strokeDasharray="2 6" />
         <circle cx="200" cy="200" r="150" fill="none" stroke="currentColor" />
+        <ellipse cx="200" cy="200" rx="196" ry="70" fill="none" stroke="currentColor" strokeDasharray="1 5" transform="rotate(-18 200 200)" />
         <path d="M200 0v26M200 374v26M0 200h26M374 200h26" stroke="currentColor" />
         {Array.from({ length: 72 }, (_, i) => {
           const a = (i / 72) * Math.PI * 2;
@@ -159,65 +149,46 @@ function Assembly({ progress, done, active }: { progress: MotionValue<number>; d
             </linearGradient>
           ))}
           <filter id="petal-shadow" x="-40%" y="-40%" width="180%" height="180%">
-            <feDropShadow dx="0" dy="3" stdDeviation="4" floodColor="#000" floodOpacity="0.35" />
+            <feDropShadow dx="0" dy="3" stdDeviation="4" floodColor="#000" floodOpacity="0.4" />
           </filter>
         </defs>
         {PIECES.map((p, i) => (
-          <Petal key={p.title} i={i} progress={progress} lit={i <= active} />
+          <Petal key={p.title} i={i} placed={i <= active} />
         ))}
       </svg>
-      {/* Callouts lock in next to each piece */}
       {PIECES.map((p, i) => (
         <span
           key={p.callout}
           className={cx(
-            "absolute font-mono text-[11px] whitespace-nowrap transition-[opacity,transform] duration-300 ease-out-soft",
+            "label absolute text-[11px] whitespace-nowrap transition-[opacity,transform,color] duration-500 ease-out-soft",
             i <= active ? "translate-y-0 opacity-100" : "translate-y-1 opacity-0",
-            i === 0 && "top-[14%] left-0",
-            i === 1 && "top-[14%] right-0",
-            i === 2 && "bottom-[14%] left-0",
-            i === 3 && "right-0 bottom-[14%]",
+            i === 0 && "top-[10%] left-0",
+            i === 1 && "top-[10%] right-0",
+            i === 2 && "bottom-[10%] left-0",
+            i === 3 && "right-0 bottom-[10%]",
             i === active ? "text-fg" : "text-fg-3",
           )}
         >
           [ {p.callout} ]
         </span>
       ))}
-      <motion.p style={{ opacity: done }} className="font-display absolute inset-x-0 -bottom-2 text-center text-xl text-fg">
-        Four pieces. One asset.
-      </motion.p>
     </div>
   );
 }
 
-function Petal({ i, progress, lit }: { i: number; progress: MotionValue<number>; lit: boolean }) {
+function Petal({ i, placed }: { i: number; placed: boolean }) {
+  const reduce = useReducedMotion();
   const b = BOXES[i]!;
   const from = PIECES[i]!.from;
-  const start = i * 0.19;
-  const k = useTransform(progress, [start, start + 0.17], [0, 1], { clamp: true });
-  const x = useTransform(k, (v) => from.x * (1 - easeOut(v)));
-  const y = useTransform(k, (v) => from.y * (1 - easeOut(v)));
-  const rotate = useTransform(k, (v) => from.r * (1 - easeOut(v)));
-  const opacity = useTransform(k, [0, 1], [0.18, 1]);
   return (
     <motion.path
       d={leaf(b.x, b.y, S, 22, 3, b.flip)}
       fill={`url(#petal-${i})`}
       filter="url(#petal-shadow)"
-      style={{ x, y, rotate, opacity, transformBox: "fill-box", transformOrigin: "center" }}
-      className={cx("transition-[filter] duration-300", !lit && "saturate-50")}
+      initial={false}
+      animate={placed ? { x: 0, y: 0, rotate: 0, opacity: 1, scale: 1 } : { x: from.x, y: from.y, rotate: from.r, opacity: 0.22, scale: 0.92 }}
+      transition={reduce ? { duration: 0 } : { type: "spring", stiffness: 90, damping: 16, mass: 0.9 }}
+      style={{ transformBox: "fill-box", transformOrigin: "center" }}
     />
-  );
-}
-
-const easeOut = (v: number) => 1 - Math.pow(1 - v, 3);
-
-function MiniMark({ highlight }: { highlight: number }) {
-  return (
-    <svg width="40" height="40" viewBox="0 0 96 96" aria-hidden>
-      {BOXES.map((b, i) => (
-        <path key={i} d={leaf(b.x, b.y, S, 22, 3, b.flip)} fill={i === highlight ? PIECES[i]!.fill[1] : "currentColor"} className={i === highlight ? "" : "text-raised-2"} />
-      ))}
-    </svg>
   );
 }

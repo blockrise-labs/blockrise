@@ -1,0 +1,104 @@
+"use client";
+import { useEffect, useRef } from "react";
+import { cx } from "../ui/primitives";
+import { VERT } from "./shaders";
+
+/**
+ * Full-bleed procedural visual on three.js. Loads three lazily, renders below device resolution (the art is soft),
+ * runs only while on screen, follows the pointer, and holds one still frame for reduced motion.
+ * `className` should carry a CSS gradient: it shows before the first frame and wherever WebGL is missing.
+ */
+export function ShaderCanvas({ frag, className, scale = 0.5, time0 = 8 }: { frag: string; className?: string; scale?: number; time0?: number }) {
+  const host = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = host.current;
+    if (!el) return;
+    let stop = () => {};
+    let gone = false;
+    import("three").then((THREE) => {
+      if (gone) return;
+      let renderer: InstanceType<typeof THREE.WebGLRenderer>;
+      try {
+        renderer = new THREE.WebGLRenderer({ antialias: false, alpha: false, powerPreference: "high-performance" });
+      } catch {
+        return;
+      }
+      const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const canvas = renderer.domElement;
+      canvas.style.cssText = "position:absolute;inset:0;width:100%;height:100%;display:block;opacity:0;transition:opacity .9s cubic-bezier(.22,1,.36,1)";
+      el.appendChild(canvas);
+      const scene = new THREE.Scene();
+      const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+      const u = { uTime: { value: time0 }, uRes: { value: new THREE.Vector2(1, 1) }, uMouse: { value: new THREE.Vector2() }, uBoost: { value: 0 } };
+      const mat = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: frag, uniforms: u, depthTest: false, depthWrite: false });
+      const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat);
+      scene.add(quad);
+
+      const resize = () => {
+        const w = Math.max(1, el.clientWidth);
+        const h = Math.max(1, el.clientHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2) * scale);
+        renderer.setSize(w, h, false);
+        u.uRes.value.set(w, h);
+        if (calm) renderer.render(scene, camera);
+      };
+      const ro = new ResizeObserver(resize);
+      ro.observe(el);
+      resize();
+
+      const m = { x: 0, y: 0, tx: 0, ty: 0, boost: 0, hover: 0 };
+      const onMove = (e: PointerEvent) => {
+        const r = el.getBoundingClientRect();
+        m.tx = Math.max(-1, Math.min(1, ((e.clientX - r.left) / r.width - 0.5) * 2));
+        m.ty = Math.max(-1, Math.min(1, (0.5 - (e.clientY - r.top) / r.height) * 2));
+        m.hover = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom ? 1 : 0;
+      };
+      window.addEventListener("pointermove", onMove, { passive: true });
+
+      let visible = false;
+      const io = new IntersectionObserver(([e]) => (visible = Boolean(e?.isIntersecting)), { rootMargin: "120px 0px" });
+      io.observe(el);
+
+      let raf = 0;
+      let last = performance.now();
+      let shown = false;
+      const tick = (now: number) => {
+        raf = requestAnimationFrame(tick);
+        const dt = Math.min(0.05, (now - last) / 1000);
+        last = now;
+        if (!visible || document.hidden) return;
+        m.x += (m.tx - m.x) * 0.05;
+        m.y += (m.ty - m.y) * 0.05;
+        m.boost += (m.hover - m.boost) * 0.04;
+        u.uTime.value += dt;
+        u.uMouse.value.set(m.x, m.y);
+        u.uBoost.value = m.boost;
+        renderer.render(scene, camera);
+        if (!shown) {
+          shown = true;
+          canvas.style.opacity = "1";
+        }
+      };
+      if (calm) {
+        renderer.render(scene, camera);
+        canvas.style.opacity = "1";
+      } else raf = requestAnimationFrame(tick);
+
+      stop = () => {
+        cancelAnimationFrame(raf);
+        ro.disconnect();
+        io.disconnect();
+        window.removeEventListener("pointermove", onMove);
+        quad.geometry.dispose();
+        mat.dispose();
+        renderer.dispose();
+        canvas.remove();
+      };
+    });
+    return () => {
+      gone = true;
+      stop();
+    };
+  }, [frag, scale, time0]);
+  return <div ref={host} className={cx("pointer-events-none absolute inset-0 overflow-hidden", className)} aria-hidden />;
+}

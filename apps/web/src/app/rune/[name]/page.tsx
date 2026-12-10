@@ -44,7 +44,7 @@ export default async function RunePage({ params }: Props) {
           </div>
         </div>
         {/* eslint-disable-next-line @next/next/no-img-element -- generated PNG, already sized */}
-        <img src={`/api/card?name=${encodeURIComponent(rune)}`} alt={`Share card for ${rune}`} width={1200} height={630} className="w-full rounded-2xl border border-line" />
+        <img src={`/api/card?name=${encodeURIComponent(rune)}`} alt={`Share card for ${rune}`} width={1200} height={630} className="w-full rounded-xl border border-line" />
       </div>
     </section>
   );

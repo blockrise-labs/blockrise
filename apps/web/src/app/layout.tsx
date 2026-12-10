@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Bricolage_Grotesque, Geist, Geist_Mono } from "next/font/google";
+import { Geist, Geist_Mono, Kode_Mono } from "next/font/google";
 import "./globals.css";
 import { Providers } from "@/components/providers";
 import { Header } from "@/components/header";
@@ -10,7 +10,7 @@ import { SITE_URL, IS_TESTNET } from "@/lib/network";
 
 const geist = Geist({ subsets: ["latin"], variable: "--font-geist", display: "swap" });
 const mono = Geist_Mono({ subsets: ["latin"], variable: "--font-geist-mono", display: "swap" });
-const display = Bricolage_Grotesque({ subsets: ["latin"], variable: "--font-display-face", display: "swap", axes: ["opsz", "wdth"] });
+const display = Kode_Mono({ subsets: ["latin"], variable: "--font-display-face", display: "swap", weight: ["500", "700"] });
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
@@ -22,7 +22,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: [{ media: "(prefers-color-scheme: dark)", color: "#05060a" }, { media: "(prefers-color-scheme: light)", color: "#f4f5f8" }],
+  themeColor: [{ media: "(prefers-color-scheme: dark)", color: "#0b0a09" }, { media: "(prefers-color-scheme: light)", color: "#efe8d8" }],
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
@@ -38,7 +38,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           </a>
           <Header />
           <Spotlight />
-          <main id="main">{children}</main>
+          <main id="main" className="overflow-x-clip">{children}</main>
           <Footer />
         </Providers>
       </body>

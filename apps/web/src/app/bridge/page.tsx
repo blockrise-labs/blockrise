@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Bridge } from "@/components/bridge/bridge";
+import { BridgeSteps } from "@/components/bridge/bridge-steps";
 import { PageHead, Shell } from "@/components/page-head";
 import { ButtonLink, Panel } from "@/components/ui/primitives";
 import { listMarkets } from "@/lib/data";
@@ -18,13 +19,16 @@ export default async function BridgePage() {
       {markets.length ? (
         <Bridge markets={markets} />
       ) : (
-        <Panel ticks className="mt-8 grid gap-6 p-8 md:grid-cols-[1fr_auto] md:items-center">
-          <div>
-            <p className="text-lg text-fg">The bridge opens per Rune</p>
-            <p className="mt-2 max-w-xl text-sm leading-6 text-fg-2">Each Rune etched through Blockrise gets both directions as soon as its market is live.</p>
-          </div>
-          <ButtonLink href="/launch" variant="primary">Launch a Rune</ButtonLink>
-        </Panel>
+        <div className="mt-8 space-y-3">
+          <Panel ticks className="grid gap-6 p-8 md:grid-cols-[1fr_auto] md:items-center">
+            <div>
+              <p className="text-lg text-fg">The bridge opens per Rune</p>
+              <p className="mt-2 max-w-xl text-sm leading-6 text-fg-2">Each Rune etched through Blockrise gets both directions the moment its market is live. Here is exactly how each side settles.</p>
+            </div>
+            <ButtonLink href="/launch" variant="accent">Launch a Rune</ButtonLink>
+          </Panel>
+          <BridgeSteps link={false} />
+        </div>
       )}
     </Shell>
   );

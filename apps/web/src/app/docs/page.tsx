@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { PageHead, Shell } from "@/components/page-head";
 import { AddressChip } from "@/components/ui/address";
-import { Meta, Panel } from "@/components/ui/primitives";
+import { HudNotes, Meta, Panel } from "@/components/ui/primitives";
 import { contractRows } from "@/lib/chain-status";
 import { fmtEth } from "@/lib/format";
 import { DEPLOYMENT, NET } from "@/lib/network";
@@ -29,12 +29,15 @@ export default async function DocsPage() {
       <PageHead crumb="Docs" title="How Blockrise works">
         A Rune is born on Bitcoin. A reserve-backed ERC-20 of it trades on {NET.chain.name}. This page covers each step, its parameters and the contracts behind it.
       </PageHead>
-      <div className="mt-8 grid gap-10 lg:grid-cols-[220px_1fr]">
+      <div className="mt-10 grid gap-10 lg:grid-cols-[220px_1fr] xl:grid-cols-[220px_minmax(0,1fr)_340px]">
         <nav className="hidden lg:block" aria-label="On this page">
           <ul className="sticky top-24 space-y-1">
             {TOC.map(([id, label]) => (
               <li key={id}>
-                <a href={`#${id}`} className="block rounded-lg px-3 py-1.5 text-sm text-fg-3 transition-colors hover:bg-raised hover:text-fg">{label}</a>
+                <a href={`#${id}`} className="group flex items-center gap-3 rounded-md px-3 py-1.5 text-sm text-fg-3 transition-colors hover:bg-fg/[0.05] hover:text-fg">
+                  <span className="label text-[11px] text-fg-3 group-hover:text-btc-ink">{String(TOC.findIndex(([x]) => x === id) + 1).padStart(2, "0")}</span>
+                  {label}
+                </a>
               </li>
             ))}
           </ul>
@@ -108,6 +111,42 @@ export default async function DocsPage() {
             </Panel>
           </section>
         </article>
+        <aside className="hidden xl:block" aria-label="Spec sheet">
+          <div className="sticky top-24 space-y-3">
+            <div className="frame rounded-xl p-5">
+              <p className="label text-fg-3">Spec sheet</p>
+              <HudNotes
+                className="mt-4 grid"
+                notes={[
+                  ["Market chain", `${NET.chain.id}`],
+                  ["Bitcoin", NET.btcNetwork],
+                  ["Commit", "6 conf"],
+                  ["Bridge in", "3 conf"],
+                  ["Curve", "80% · 1× → 16×"],
+                  ["Pool", "20% + WETH"],
+                  ["Graduation", `${target} WETH`],
+                  ["Fee", `${(DEPLOYMENT?.feeBps ?? 100) / 100}% · cap 2%`],
+                  ["Upgrades", "UUPS + beacon"],
+                ]}
+              />
+            </div>
+            {contracts.length > 0 && (
+              <div className="frame rounded-xl p-5">
+                <p className="label text-fg-3">Contracts · {NET.chain.name.replace(/ Testnet$/, "")}</p>
+                <ul className="mt-4 space-y-3">
+                  {contracts.map((c) => (
+                    <li key={c.address} className="flex items-center justify-between gap-3">
+                      <span className="truncate font-mono text-xs text-fg-2">{c.name}</span>
+                      <a href={`${NET.explorer}/address/${c.address}`} target="_blank" rel="noreferrer" className="font-mono text-xs text-fg-3 underline decoration-line-2 underline-offset-4 hover:text-fg">
+                        {c.address.slice(0, 6)}…{c.address.slice(-4)}
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </div>
+        </aside>
       </div>
     </Shell>
   );
@@ -118,7 +157,7 @@ function Steps({ items }: { items: string[] }) {
     <ol className="mt-4 space-y-3">
       {items.map((s, i) => (
         <li key={s} className="flex gap-3">
-          <span className="mt-1 grid size-5 shrink-0 place-items-center rounded-md border border-line font-mono text-[11px] text-fg-3">{i + 1}</span>
+          <span className="label mt-1.5 w-7 shrink-0 text-btc-ink">{String(i + 1).padStart(3, "0")}</span>
           <span>{s}</span>
         </li>
       ))}

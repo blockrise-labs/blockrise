@@ -1,15 +1,21 @@
-import Link from "next/link";
-import { ArrowRight, Bitcoin, Check, CircleDashed, Flame, Link2, Lock } from "lucide-react";
+import { ArrowDown, Check, CircleDashed, Link2 } from "lucide-react";
 import { FEATURES, custodyAddress, formatRuneAmount, type FeatureStatus } from "@blockrise/shared";
+import { BridgeSteps } from "@/components/bridge/bridge-steps";
+import { ShaderCanvas } from "@/components/fx/shader-canvas";
+import { BLACK_HOLE, HORIZON } from "@/components/fx/shaders";
 import { HeroStage } from "@/components/hero/hero-stage";
 import { CurvePlayground } from "@/components/landing/curve-playground";
+import { Doors } from "@/components/landing/doors";
 import { FourPieces } from "@/components/landing/four-pieces";
-import { HeroTelemetry } from "@/components/landing/hero-telemetry";
+import { OrbitMap } from "@/components/landing/orbit-map";
+import { ReceiptRail, type Step } from "@/components/landing/receipt-rail";
+import { RoadmapRail, type Release } from "@/components/landing/roadmap-rail";
+import { StatFrames } from "@/components/landing/stat-frames";
+import { ReserveRule } from "@/components/reserve-rule";
 import { LiveHead, type Pulse } from "@/components/live";
-import { Reveal } from "@/components/reveal";
 import { AddressChip } from "@/components/ui/address";
-import { leaf } from "@/components/ui/mark";
-import { ButtonLink, ExtLink, HudNotes, Meta, Panel, Progress, SectionHead, StatusDot, cx } from "@/components/ui/primitives";
+import { ButtonLink, CornerArrow, HudNotes, IndexLine, Meta, Panel, SectionHead, TabEdge, WideCta, cx } from "@/components/ui/primitives";
+import { Scramble } from "@/components/ui/scramble";
 import { bitcoinTip, contractRows, robinhoodBlock, type ContractRow } from "@/lib/chain-status";
 import { latestReserveChecks, listMarkets, recentLaunches, type MarketRow } from "@/lib/data";
 import { env } from "@/lib/env";
@@ -30,6 +36,18 @@ async function safe<T>(p: Promise<T>, fallback: T): Promise<T> {
 const FEE = `${(DEPLOYMENT?.feeBps ?? 100) / 100}%`;
 const TARGET = DEPLOYMENT ? `${fmtEth(DEPLOYMENT.graduationTarget)} WETH` : "set per network";
 const VERSIONS = ["V1.0 Genesis", "V2.0 Curve", "V3.0 Rise"] as const;
+const THEMES = ["Launch & verify", "Trade & prove", "Bridge & graduate"];
+
+const STEPS: Step[] = [
+  { t: "Fill in the Rune", d: "Name, ticker, supply, divisibility, symbol", chain: "app" },
+  { t: "Commit on Bitcoin", d: "Pay the commit address, wait 6 blocks", chain: "btc" },
+  { t: "Reveal and etch", d: "Runestone etches the full premine to custody", chain: "btc" },
+  { t: "Reserve verified", d: "Runes index shows the premine in custody", chain: "btc" },
+  { t: "Token live", d: "BlockriseLaunchpad mints against the reserve", chain: "rh" },
+  { t: "Trade the curve", d: "WETH in, Rune tokens out, and back", chain: "rh" },
+  { t: "Graduate", d: "Curve completes, Uniswap V2 pool seeded", chain: "rh" },
+];
+const STAGE: Record<string, number> = { AWAITING_FUNDS: 1, COMMIT_CONFIRMING: 1, REVEAL_BROADCAST: 2, VERIFYING_RESERVE: 3, ACTIVATING: 4, LIVE: 5 };
 
 export default async function Home() {
   const [markets, contracts, btcHeight, rhBlock, launches, checks] = await Promise.all([
@@ -62,195 +80,124 @@ export default async function Home() {
     }),
   ];
 
+  const releases: Release[] = VERSIONS.map((v, i) => {
+    const fs = FEATURES.filter((f) => f.version === v);
+    return {
+      version: v,
+      theme: THEMES[i]!,
+      done: fs.filter((f) => f.status[NETWORK_KEY] === "Live").length,
+      total: fs.length,
+      features: fs.map((f) => ({ id: f.id, title: f.title, detail: f.detail, href: f.href, status: f.status[NETWORK_KEY] as FeatureStatus })),
+    };
+  });
+
   return (
     <>
-      {/* 01 Hero */}
-      <section id="etch" data-theme="dark" className="relative -mt-16 flex min-h-[100svh] flex-col overflow-hidden bg-[#020306] pt-16 text-fg">
+      {/* 01 Hero: the Rune block inside Bitcoin plasma */}
+      <section id="etch" data-theme="dark" className="relative -mt-16 overflow-hidden bg-bg pt-16 lg:-mt-[72px] lg:pt-[72px]">
         <HeroStage
           footer={
-            <>
-              {TOKEN_CA && (
-                <div className="mb-3 flex flex-wrap items-center justify-center gap-3">
-                  <Meta>$BLOCKRISE · CA</Meta>
-                  <AddressChip value={TOKEN_CA} href={`${NET.explorer}/token/${TOKEN_CA}`} full />
-                </div>
-              )}
-              <HeroTelemetry
-                initial={pulse}
-                btcLabel={`Bitcoin ${NET.btcNetwork}`}
-                rhLabel={NET.chain.name}
-                cells={[
-                  { k: "Contracts", v: contracts.length ? `${verified}/${contracts.length} verified` : "deploying" },
-                  lead ? { k: `${lead.ticker} · ${lead.spacedRune}`, v: `${fmtPrice(lead.lastPrice)} WETH` } : { k: "Curve", v: `${FEE} fee · 80/20 split · 16×` },
-                ]}
-              />
-            </>
+            TOKEN_CA ? (
+              <div className="flex flex-wrap items-center gap-3">
+                <Meta>$BLOCKRISE · CA</Meta>
+                <AddressChip value={TOKEN_CA} href={`${NET.explorer}/token/${TOKEN_CA}`} full />
+              </div>
+            ) : undefined
           }
         />
-        <div className="pointer-events-auto relative overflow-hidden border-t border-line bg-[#05060a]/80 py-2.5" aria-label="Protocol facts">
-          <div className="marquee flex w-max gap-10 font-mono text-xs whitespace-nowrap text-fg-3">
-            {[0, 1].map((dup) => (
-              <div key={dup} className="flex gap-10" aria-hidden={dup === 1}>
-                {ticker.map((t, i) => (
-                  <span key={t} className="flex items-center gap-2.5">
-                    <span className={cx("size-1.5 rounded-[2px]", ["bg-btc", "bg-ivory", "bg-ivory-2", "bg-rh"][i % 4])} />
-                    {t}
-                  </span>
-                ))}
-              </div>
-            ))}
-          </div>
-        </div>
+        <TabEdge at="bottom" side="left" run="min(30vw, 420px)" h={72} />
       </section>
 
-      {/* 02 Four pieces */}
-      <section className="mx-auto max-w-[2560px] px-4 pt-24 sm:px-8 lg:pt-32">
-        <Reveal>
-          <SectionHead
-            index="02"
-            kicker="The thesis"
-            title={<>The asset begins on Bitcoin.<br className="hidden sm:block" /> Its market moves on Robinhood Chain.</>}
-            notes={[
-              ["Asset layer", `Bitcoin ${NET.btcNetwork}`],
-              ["Market layer", `${NET.chain.name}`],
-              ["Link", "Attested reserve"],
-              ["Quote asset", "WETH"],
-            ]}
-          >
-            Four pieces make every Blockrise asset, and they are the four pieces of the mark. Scroll and watch them lock in.
+      {/* 02 Live stats */}
+      <section className="relative mx-auto max-w-[2560px] px-4 pt-4 sm:px-8">
+        <div className="plasma-blob -top-24 -left-[10%] h-[620px] w-[38%]" aria-hidden />
+        <StatFrames
+          initial={pulse}
+          btcLabel={`Bitcoin ${NET.btcNetwork} · Runes`}
+          rhLabel={`${NET.chain.name} · chain ${NET.chain.id}`}
+          cells={[
+            { k: "Contracts verified", v: contracts.length ? `${verified}/${contracts.length}` : "5 deployed", sub: "UUPS + beacon proxies · Blockscout" },
+            lead ? { k: `${lead.ticker} · last`, v: `${fmtPrice(lead.lastPrice)}`, sub: `WETH per ${lead.spacedRune}` } : { k: "Curve range", v: "1× → 16×", sub: `${FEE} fee · graduates at ${TARGET}` },
+          ]}
+        />
+      </section>
+      <div className="relative mt-10 overflow-hidden border-y border-line py-3" aria-label="Protocol facts">
+        <div className="marquee flex w-max gap-12 font-mono text-xs whitespace-nowrap text-fg-3">
+          {[0, 1].map((dup) => (
+            <div key={dup} className="flex gap-12" aria-hidden={dup === 1}>
+              {ticker.map((t, i) => (
+                <span key={t} className="flex items-center gap-3">
+                  <span className={cx("size-1.5", ["bg-btc", "bg-ivory", "bg-fg-3", "bg-rh"][i % 4])} />
+                  {t}
+                </span>
+              ))}
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* 03 Thesis: four pieces, one asset */}
+      <section className="relative">
+        <div className="plasma-blob top-[8%] -right-[18%] h-[900px] w-[48%]" aria-hidden />
+        <div className="plasma-blob ember top-[55%] -left-[20%] h-[700px] w-[40%]" aria-hidden />
+        <div className="relative mx-auto max-w-[2560px] px-4 py-28 sm:px-8 lg:py-36">
+          <SectionHead index="002" kicker="The thesis" title={"One asset.\nTwo chains."} notes={[["Asset layer", `Bitcoin ${NET.btcNetwork}`], ["Market layer", NET.chain.name.replace(/ Testnet$/, "")], ["Link", "Attested reserve"], ["Quote asset", "WETH"]]}>
+            Blockrise etches your Rune on Bitcoin and opens its market on Robinhood Chain. Bitcoin keeps the supply final. Robinhood Chain gives it a WETH curve, fast blocks and a straight line to Uniswap.
           </SectionHead>
-        </Reveal>
-        <div className="mt-12 lg:mt-4">
-          <FourPieces />
-        </div>
-      </section>
-
-      {/* 03 Two chains */}
-      <section className="mt-24 border-y border-line bg-bg-deep/60 blueprint lg:mt-8">
-        <div className="mx-auto max-w-[2560px] px-4 py-24 sm:px-8">
-          <Reveal>
-            <SectionHead
-              index="03"
-              kicker="Two chains, one asset"
-              title="Bitcoin keeps the asset. Robinhood Chain runs the market."
-              notes={[
-                ["Price unit", "WETH per Rune"],
-                ["Price source", "That Rune's own curve"],
-                ["Mint gate", "Runes index + attester"],
-              ]}
-            >
-              A Rune&apos;s price on Blockrise is the price of that Rune in WETH, set by its own curve. It is not the price of BTC.
-            </SectionHead>
-          </Reveal>
-          <div className="mt-12 grid gap-4 lg:grid-cols-[1fr_auto_1fr]">
-            <ChainPanel
-              tone="btc"
-              name={`Bitcoin ${NET.btcNetwork}`}
-              rows={[
-                ["Etching", "Commit + reveal transactions"],
-                ["Rune ID", "block:tx of the reveal"],
-                ["Supply", "100% premined into custody"],
-                ["Reserve", "Public custody UTXOs"],
-              ]}
-              live={<LiveHead chain="btc" initial={pulse} label="Tip" />}
-              footer={<AddressChip value={custody} href={`${NET.btcExplorer}/address/${custody}`} />}
-              footerLabel="Custody address"
-            />
-            <div className="relative flex items-center justify-center">
-              <span className="absolute inset-x-0 top-1/2 hidden h-px bg-line-2 lg:block" aria-hidden />
-              <div className="spot relative flex flex-col items-center gap-3 rounded-xl border border-line bg-surface px-5 py-6 text-center lg:w-60">
-                <Lock className="size-[18px] text-fg-2" strokeWidth={1.5} />
-                <p className="text-sm text-fg">Reserve check</p>
-                <p className="rounded-md border border-line bg-bg px-2.5 py-1 font-mono text-xs text-fg-2">supply ≤ custody</p>
-                <p className="text-xs leading-5 text-fg-3">The Runes index must show the full amount in custody before a single token is minted</p>
-              </div>
-            </div>
-            <ChainPanel
-              tone="rh"
-              name={NET.chain.name}
-              rows={[
-                ["Token", "Reserve-capped ERC-20"],
-                ["Trading", "WETH bonding curve"],
-                ["Fee", `${FEE} per trade, on the WETH side`],
-                ["DEX", "Uniswap V2 at graduation"],
-              ]}
-              live={<LiveHead chain="rh" initial={pulse} label="Head" />}
-              footer={DEPLOYMENT ? <AddressChip value={DEPLOYMENT.contracts.BlockriseLaunchpad.proxy} href={`${NET.explorer}/address/${DEPLOYMENT.contracts.BlockriseLaunchpad.proxy}`} /> : null}
-              footerLabel="BlockriseLaunchpad"
-            />
+          <div className="mt-16 lg:mt-24">
+            <FourPieces feeLabel={FEE} />
           </div>
+          <WideCta href="/docs" className="mt-4">
+            Read how Blockrise works
+          </WideCta>
         </div>
       </section>
 
-      {/* 04 Launch pipeline */}
-      <section className="mx-auto max-w-[2560px] px-4 py-24 sm:px-8">
-        <Reveal>
-          <SectionHead
-            index="04"
-            kicker="Launch pipeline"
-            title="Seven steps from name to DEX, each with a receipt"
-            notes={[
-              ["Bitcoin", "Commit + reveal"],
-              ["Gate", "Reserve check"],
-              ["Mint", "BlockriseLaunchpad"],
-              ["Exit", "Uniswap V2"],
-            ]}
-          >
-            Every stage leaves a transaction you can open, from the commit on Bitcoin to the pool on Uniswap V2.
+      {/* 04 Launch pipeline: seven receipts */}
+      <section className="mx-auto max-w-[2560px] px-4 py-24 sm:px-8 lg:py-32">
+        <IndexLine index="003" kicker="Launch pipeline" />
+        <h2 className="font-display mt-6 text-[clamp(40px,7.6vw,132px)] leading-[0.92] text-fg">
+          <span className="block">
+            <Scramble text="From a name" />
+          </span>
+          <span className="block">
+            <Scramble text="to a DEX pool" />
+          </span>
+          <span className="block">
+            <Scramble text="in seven" />
+          </span>
+          <span className="block text-right">
+            <Scramble text="receipts" />
+          </span>
+        </h2>
+        <div className="mt-16">
+          <ReceiptRail
+            steps={STEPS}
+            reached={latest ? (STAGE[latest.status] ?? 0) : -1}
+            latest={latest ? { name: latest.spacedRune, note: latest.statusNote ?? latest.status, href: `/launch/${latest.id}` } : undefined}
+          />
+        </div>
+      </section>
+
+      {/* 05 Proof of reserves: custody as a black hole */}
+      <section className="pt-12">
+        <div className="mx-auto max-w-[2560px] px-4 sm:px-8">
+          <SectionHead index="004" kicker="Proof of reserves" title={"Proof or it\ndidn't happen"} size="lg">
+            The contract refuses any mint above the attested reserve. A worker recounts custody against supply plus pending releases every few minutes and flags any gap, out loud.
           </SectionHead>
-        </Reveal>
-        <Pipeline latest={latest} />
-      </section>
-
-      {/* 05 Curve playground */}
-      <section className="border-y border-line bg-bg-deep/60">
-        <div className="mx-auto grid max-w-[2560px] gap-12 px-4 py-24 sm:px-8 lg:grid-cols-[0.75fr_1.25fr] lg:items-center">
-          <Reveal>
-            <SectionHead index="05" kicker="Curve playground" title="Price it before you sign">
-              Every Rune trades on the same curve shape. Drag the amount and see what it gets you, how far it moves the price and how close it takes the curve to its DEX pool.
-            </SectionHead>
-            <HudNotes
-              className="mt-10 grid max-w-sm"
-              notes={[
-                ["On the curve", "80% of supply"],
-                ["Price range", "1× → 16× open"],
-                ["Graduation", TARGET],
-                ["Fee", `${FEE} per trade`],
-                ["To the pool", "20% + all WETH raised"],
-              ]}
-            />
-            <div className="mt-10 flex flex-wrap gap-3">
-              <ButtonLink href="/markets" variant="primary">
-                Explore Markets
-              </ButtonLink>
-              {lead && <ButtonLink href={`/markets/${lead.token}`}>Open {lead.ticker}</ButtonLink>}
-            </div>
-          </Reveal>
-          <Reveal delay={0.08}>
-            {DEPLOYMENT && (
-              <CurvePlayground
-                target={DEPLOYMENT.graduationTarget}
-                feeBps={DEPLOYMENT.feeBps}
-                live={lead && lead.status === "TRADING" ? { ticker: lead.ticker, href: `/markets/${lead.token}`, row: lead } : undefined}
-              />
-            )}
-          </Reveal>
         </div>
-      </section>
-
-      {/* 06 Proof of reserves */}
-      <section className="mx-auto max-w-[2560px] px-4 py-24 sm:px-8">
-        <div className="grid gap-12 lg:grid-cols-[0.75fr_1.25fr] lg:items-center">
-          <Reveal>
-            <SectionHead index="06" kicker="Proof of reserves" title="Proof or it didn't happen">
-              The contract refuses mints above the attested reserve. The dashboard recounts custody against supply plus pending releases every few minutes and flags any gap.
-            </SectionHead>
-            <div className="mt-8">
-              <ButtonLink href="/reserves">Open the dashboard</ButtonLink>
-            </div>
-          </Reveal>
-          <Reveal delay={0.08}>
-            <Panel ticks spot className="overflow-hidden">
+        <div className="relative mt-16 min-h-[640px] overflow-hidden lg:h-[86svh]" data-theme="dark">
+          <ShaderCanvas frag={BLACK_HOLE} scale={0.55} className="bg-[radial-gradient(40%_50%_at_50%_50%,#0b0a09_0%,#0b0a09_44%,#fff1dc_46%,#f46806_50%,rgba(120,30,0,0.6)_60%,#0b0a09_80%)]" />
+          <TabEdge at="top" side="right" run="min(38vw, 560px)" h={64} />
+          <TabEdge at="bottom" side="left" run="min(30vw, 420px)" h={64} />
+          <p className="label absolute top-6 left-4 text-fg/70 sm:left-8">[ custody · {shortHash(custody, 6)} ]</p>
+          <p className="label absolute right-4 bottom-6 hidden text-right text-fg/70 sm:right-8 lg:block">
+            nothing leaves
+            <br />
+            uncounted
+          </p>
+          <div className="absolute inset-x-4 bottom-20 sm:inset-x-auto sm:right-8 sm:w-[min(540px,calc(100%-4rem))] lg:top-1/2 lg:bottom-auto lg:-translate-y-1/2">
+            <Panel ticks className="overflow-hidden bg-bg/70 backdrop-blur-md">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-5 py-3">
                 <Meta>{checks.length ? "Latest reserve checks" : "The rule every check enforces"}</Meta>
                 <Meta className="num">
@@ -262,18 +209,12 @@ export default async function Home() {
                   {checks.slice(0, 4).map((c) => {
                     const m = markets.find((x) => x.token === c.token);
                     return (
-                      <div key={c.id} className="grid grid-cols-[1fr_auto] items-center gap-4 px-5 py-4 sm:grid-cols-[1.2fr_1fr_1fr_auto]">
+                      <div key={c.id} className="grid grid-cols-[1fr_auto] items-center gap-4 px-5 py-4">
                         <div>
                           <p className="text-sm text-fg">{m?.spacedRune ?? c.runeId}</p>
-                          <Meta>{c.runeId}</Meta>
-                        </div>
-                        <div className="hidden sm:block">
-                          <Meta>In custody</Meta>
-                          <p className="num font-mono text-sm text-fg">{formatRuneAmount(toBig(c.custodyAmount), m?.divisibility ?? 0)}</p>
-                        </div>
-                        <div className="hidden sm:block">
-                          <Meta>Owed to holders</Meta>
-                          <p className="num font-mono text-sm text-fg">{formatRuneAmount(toBig(c.supplyRune), m?.divisibility ?? 0)}</p>
+                          <Meta className="num">
+                            {formatRuneAmount(toBig(c.custodyAmount), m?.divisibility ?? 0)} held · {formatRuneAmount(toBig(c.supplyRune), m?.divisibility ?? 0)} owed
+                          </Meta>
                         </div>
                         <span className={cx("inline-flex items-center gap-1.5 font-mono text-xs", c.ok ? "text-rh-ink" : "text-warn")}>
                           {c.ok ? <Check className="size-3.5" strokeWidth={1.5} /> : <CircleDashed className="size-3.5" strokeWidth={1.5} />}
@@ -287,80 +228,125 @@ export default async function Home() {
                 <ReserveRule />
               )}
               <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line px-5 py-3">
-                <Meta>Custody · {shortHash(custody, 6)}</Meta>
+                <Meta>Custody address</Meta>
                 <AddressChip value={custody} href={`${NET.btcExplorer}/address/${custody}`} chars={8} />
               </div>
             </Panel>
-          </Reveal>
-        </div>
-      </section>
-
-      {/* 07 Bridge */}
-      <section className="border-y border-line bg-bg-deep/60 blueprint">
-        <div className="mx-auto max-w-[2560px] px-4 py-24 sm:px-8">
-          <Reveal>
-            <SectionHead
-              index="07"
-              kicker="Bridge"
-              title="Runes in. Runes out."
-              notes={[
-                ["In", "Deposit → 3 conf → mint"],
-                ["Out", "Burn → custody sends"],
-                ["Duplicates", "Each UTXO mints once"],
-                ["Bad address", "Refunded on-chain"],
-              ]}
-            >
-              Bring Runes in from any Bitcoin wallet, or burn the token and take the Runes back to Bitcoin. Every txid stays on screen.
-            </SectionHead>
-          </Reveal>
-          <div className="mt-12 grid gap-4 md:grid-cols-2">
-            <BridgeCard
-              icon={<Bitcoin className="size-[18px] text-btc-ink" strokeWidth={1.5} />}
-              title="Bitcoin → Robinhood Chain"
-              steps={["Request a one-time deposit address", "Send the Runes from any Bitcoin wallet", "3 confirmations, then the Runes index", "Token minted to your wallet, txid attached"]}
-              note="Two transfers to the same address are two separate credits. Each Bitcoin output can mint exactly once, enforced on-chain."
-            />
-            <BridgeCard
-              icon={<Flame className="size-[18px] text-rh-ink" strokeWidth={1.5} />}
-              title="Robinhood Chain → Bitcoin"
-              steps={["Enter a Bitcoin address and amount", "Burn the tokens in one transaction", "Custody sends the Runes on Bitcoin", "Release confirmed on-chain with the Bitcoin txid"]}
-              note="A release to an invalid address is refunded on-chain: the burned tokens are minted back to you."
-            />
-          </div>
-          <Panel id="custody" className="mt-4 grid gap-6 p-6 md:grid-cols-[auto_1fr]">
-            <Link2 className="size-[18px] text-fg-2" strokeWidth={1.5} />
-            <div>
-              <p className="text-[15px] text-fg">Custody and signing, in plain words</p>
-              <p className="mt-2 max-w-3xl text-sm leading-6 text-fg-2">
-                One Blockrise key controls the custody addresses on Bitcoin and holds the attester role on Robinhood Chain. It signs etching reveals, releases and reserve attestations. It cannot mint past the reserve, and every action it takes is a public transaction listed on the reserves dashboard. Moving custody to a multi-signer set is on the roadmap.
-              </p>
+            <div className="mt-3 flex justify-end">
+              <ButtonLink href="/reserves" variant="primary">
+                Open the dashboard
+              </ButtonLink>
             </div>
-          </Panel>
+          </div>
         </div>
       </section>
 
-      {/* 08 Contracts */}
-      <section id="contracts" className="mx-auto max-w-[2560px] scroll-mt-16 px-4 py-24 sm:px-8">
-        <Reveal>
-          <SectionHead
-            index="08"
-            kicker="Contracts"
-            title="Every contract, on the record"
-            notes={[
-              ["Network", `${NET.chain.name}`],
-              ["Chain ID", String(NET.chain.id)],
-              ["Upgrades", "UUPS + beacon proxies"],
-              ["Verified", contracts.length ? `${verified}/${contracts.length}` : "checking"],
+      {/* 06 Two chains, one asset */}
+      <section className="mx-auto max-w-[2560px] px-4 py-24 sm:px-8 lg:py-36">
+        <IndexLine index="005" kicker="Two chains, one asset" />
+        <p className="mt-8 max-w-[82rem] text-[clamp(28px,3.6vw,60px)] leading-[1.08] font-medium tracking-[-0.03em] text-fg">
+          Bitcoin finality. Robinhood Chain speed. <span className="text-fg-3">A Rune keeps its supply on the hardest chain there is, while its price clears in WETH on its own curve. Not the price of BTC: the price of that Rune.</span>
+        </p>
+        <div className="mt-20 grid gap-12 lg:grid-cols-[minmax(0,0.42fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)] lg:gap-10">
+          <CornerArrow className="hidden lg:block" />
+          <ChainCol
+            tone="btc"
+            name={`Bitcoin ${NET.btcNetwork}`}
+            live={<LiveHead chain="btc" initial={pulse} label="Tip" />}
+            rows={[
+              ["Etching", "Commit + reveal"],
+              ["Rune ID", "block:tx of the reveal"],
+              ["Supply", "100% premined to custody"],
             ]}
-          >
-            Proxies keep their address through upgrades. Verification status is read live from the {NET.chain.name} explorer.
-          </SectionHead>
-        </Reveal>
-        <Reveal delay={0.06} className="mt-12">
+            footer={<AddressChip value={custody} href={`${NET.btcExplorer}/address/${custody}`} />}
+          />
+          <ChainCol
+            tone="ivory"
+            name="Reserve check"
+            live="supply ≤ custody"
+            rows={[
+              ["Reads", "Runes index + custody UTXOs"],
+              ["Writes", "Attestation on-chain"],
+              ["Blocks", "Any mint past the reserve"],
+            ]}
+            footer={<span className="font-mono text-xs text-fg-3">Checked before a single token mints</span>}
+          />
+          <ChainCol
+            tone="rh"
+            name={NET.chain.name}
+            live={<LiveHead chain="rh" initial={pulse} label="Head" />}
+            rows={[
+              ["Token", "Reserve-capped ERC-20"],
+              ["Trading", `WETH curve · ${FEE} fee`],
+              ["DEX", "Uniswap V2 at graduation"],
+            ]}
+            footer={DEPLOYMENT ? <AddressChip value={DEPLOYMENT.contracts.BlockriseLaunchpad.proxy} href={`${NET.explorer}/address/${DEPLOYMENT.contracts.BlockriseLaunchpad.proxy}`} /> : null}
+          />
+        </div>
+      </section>
+
+      {/* 07 Curve playground */}
+      <section className="relative">
+        <div className="plasma-blob lime top-[10%] -left-[16%] h-[700px] w-[40%]" aria-hidden />
+        <div className="relative mx-auto grid max-w-[2560px] gap-14 px-4 py-24 sm:px-8 lg:grid-cols-[0.8fr_1.2fr] lg:items-center lg:py-32">
+          <div>
+            <SectionHead index="006" kicker="Curve playground" title={"Price it\nbefore\nyou sign"} size="lg" />
+            <p className="mt-8 max-w-xl text-[17px] leading-7 text-fg-2">
+              Every Rune trades on the same curve shape. Drag the amount and see what it gets you, how far it moves the price and how close it takes the curve to its DEX pool.
+            </p>
+            <HudNotes
+              className="mt-10 grid max-w-sm"
+              notes={[
+                ["On the curve", "80% of supply"],
+                ["Price range", "1× → 16× open"],
+                ["Graduation", TARGET],
+                ["Fee", `${FEE} per trade`],
+                ["To the pool", "20% + all WETH raised"],
+              ]}
+            />
+            <div className="mt-10 flex flex-wrap gap-3">
+              <ButtonLink href="/markets" variant="primary" size="lg">
+                Explore Markets
+              </ButtonLink>
+              {lead && (
+                <ButtonLink href={`/markets/${lead.token}`} size="lg">
+                  Open {lead.ticker}
+                </ButtonLink>
+              )}
+            </div>
+          </div>
+          {DEPLOYMENT && (
+            <CurvePlayground target={DEPLOYMENT.graduationTarget} feeBps={DEPLOYMENT.feeBps} live={lead && lead.status === "TRADING" ? { ticker: lead.ticker, href: `/markets/${lead.token}`, row: lead } : undefined} />
+          )}
+        </div>
+      </section>
+
+      {/* 08 Contracts as an orbit */}
+      <section id="contracts" className="relative mx-auto max-w-[2560px] scroll-mt-20 px-4 py-24 sm:px-8 lg:py-32">
+        <SectionHead
+          index="007"
+          kicker="Contracts"
+          title={"Every contract\non the record"}
+          size="lg"
+          notes={[
+            ["Network", NET.chain.name],
+            ["Chain ID", String(NET.chain.id)],
+            ["Upgrades", "UUPS + beacon proxies"],
+            ["Verified", contracts.length ? `${verified}/${contracts.length}` : "checking"],
+          ]}
+        >
+          Proxies keep their address through every upgrade. Verification status is read live from the {NET.chain.name} explorer, not typed in by hand.
+        </SectionHead>
+        {contracts.length > 0 && (
+          <div className="mt-16">
+            <OrbitMap nodes={contracts.map((c) => ({ name: c.name, kind: c.kind, role: c.role, address: c.address, verified: c.verified, href: `${NET.explorer}/address/${c.address}${c.verified ? "?tab=contract" : ""}` }))} />
+          </div>
+        )}
+        <div className="mt-3">
           <ContractsTable rows={contracts} verified={verified} />
-        </Reveal>
+        </div>
         {TOKEN_CA && (
-          <Panel className="mt-4 flex flex-wrap items-center justify-between gap-4 p-5">
+          <Panel className="mt-3 flex flex-wrap items-center justify-between gap-4 p-5">
             <div>
               <Meta>$BLOCKRISE token</Meta>
               <p className="mt-1 text-sm text-fg-2">Contract address</p>
@@ -370,86 +356,80 @@ export default async function Home() {
         )}
       </section>
 
-      {/* 09 Roadmap */}
-      <section className="border-t border-line bg-bg-deep/60">
-        <div className="mx-auto max-w-[2560px] px-4 py-24 sm:px-8">
-          <Reveal>
-            <SectionHead
-              index="09"
-              kicker="Roadmap"
-              title={`Three releases. ${live} features live on ${NETWORK_KEY}.`}
-              notes={VERSIONS.map((v) => {
-                const fs = FEATURES.filter((f) => f.version === v);
-                return [v, `${fs.filter((f) => f.status[NETWORK_KEY] === "Live").length}/${fs.length} live`] as [string, string];
-              })}
-            >
-              Status comes from the same source the app uses. Live means the contracts, pages and worker for it are deployed and running on this network.
-            </SectionHead>
-          </Reveal>
-          <div className="mt-12 grid gap-4 lg:grid-cols-3">
-            {VERSIONS.map((v, vi) => {
-              const fs = FEATURES.filter((f) => f.version === v);
-              const done = fs.filter((f) => f.status[NETWORK_KEY] === "Live").length;
-              return (
-                <Panel key={v} spot className="p-5">
-                  <div className="flex items-baseline justify-between">
-                    <p className="font-display text-xl text-fg">{v}</p>
-                    <Meta>{vi === 0 ? "Launch & verify" : vi === 1 ? "Trade & prove" : "Bridge & graduate"}</Meta>
-                  </div>
-                  <div className="mt-4 flex items-center gap-3">
-                    <Progress value={(done / fs.length) * 100} tone={vi === 2 ? "rh" : "btc"} label={`${v} progress`} />
-                    <span className="num shrink-0 font-mono text-xs text-fg-2">
-                      {done}/{fs.length}
-                    </span>
-                  </div>
-                  <ul className="mt-4 divide-y divide-line">
-                    {fs.map((f) => (
-                      <li key={f.id} className="flex items-start justify-between gap-4 py-3">
-                        <div>
-                          {f.href ? (
-                            <Link href={f.href} className="text-sm text-fg transition-colors hover:text-fg-2">
-                              {f.title}
-                            </Link>
-                          ) : (
-                            <p className="text-sm text-fg">{f.title}</p>
-                          )}
-                          <p className="mt-1 text-xs leading-5 text-fg-3">{f.detail}</p>
-                        </div>
-                        <StatusDot status={f.status[NETWORK_KEY] as FeatureStatus} className="shrink-0 pt-0.5" />
-                      </li>
-                    ))}
-                  </ul>
-                </Panel>
-              );
-            })}
+      {/* 09 Bridge */}
+      <section className="mx-auto max-w-[2560px] px-4 py-24 sm:px-8 lg:py-28">
+        <SectionHead
+          index="008"
+          kicker="Bridge"
+          title={"Runes in.\nRunes out."}
+          size="lg"
+          notes={[
+            ["In", "Deposit → 3 conf → mint"],
+            ["Out", "Burn → custody sends"],
+            ["Duplicates", "Each UTXO mints once"],
+            ["Bad address", "Refunded on-chain"],
+          ]}
+        >
+          Bring Runes in from any Bitcoin wallet, or burn the token and take the Runes home to Bitcoin. Every txid stays on screen.
+        </SectionHead>
+        <div className="mt-16">
+          <BridgeSteps />
+        </div>
+        <Panel id="custody" className="mt-3 grid gap-6 p-6 md:grid-cols-[auto_1fr]">
+          <Link2 className="size-[18px] text-fg-2" strokeWidth={1.5} />
+          <div>
+            <p className="text-[15px] text-fg">Custody and signing, in plain words</p>
+            <p className="mt-2 max-w-3xl text-sm leading-6 text-fg-2">
+              One Blockrise key controls the custody addresses on Bitcoin and holds the attester role on Robinhood Chain. It signs etching reveals, releases and reserve attestations. It cannot mint past the reserve, and every action it takes is a public transaction listed on the reserves dashboard. Moving custody to a multi-signer set is on the roadmap.
+            </p>
           </div>
-          <div className="mt-24 grid items-center gap-10 border-t border-line pt-12 md:grid-cols-[1fr_auto]">
-            <div className="flex items-center gap-8">
-              <svg viewBox="0 0 96 96" className="hidden size-24 shrink-0 sm:block" aria-hidden>
-                {(
-                  [
-                    [0, 0, false, "#F46806"],
-                    [50, 0, true, "#D5C6B3"],
-                    [0, 50, true, "#B7A797"],
-                    [50, 50, false, "#A4C924"],
-                  ] as const
-                ).map(([x, y, flip, fill]) => (
-                  <path key={fill} d={leaf(x, y, 46, 22, 3, flip)} fill={fill} />
-                ))}
-              </svg>
-              <div>
-                <h2 className="font-display text-[36px] leading-[1.04] font-medium tracking-[-0.03em] text-fg sm:text-[56px]">Etch the next one.</h2>
-                <p className="mt-3 text-fg-2">Name it on Bitcoin. Let Robinhood Chain price it.</p>
-              </div>
+        </Panel>
+      </section>
+
+      {/* 10 Horizon: the market layer rising */}
+      <section className="relative h-[62svh] min-h-[420px] overflow-hidden" data-theme="dark">
+        <ShaderCanvas frag={HORIZON} scale={0.6} className="bg-[radial-gradient(120%_70%_at_50%_118%,#0b0a09_0%,#0b0a09_62%,#b8dc3a_64%,rgba(164,201,36,0.25)_70%,#0b0a09_86%)]" />
+        <TabEdge at="top" side="left" run="min(36vw, 520px)" h={56} />
+        <TabEdge at="bottom" side="right" run="min(30vw, 420px)" h={56} />
+        <p className="font-display absolute inset-x-0 top-[18%] bg-gradient-to-b from-fg via-fg/80 to-fg/0 bg-clip-text text-center text-[clamp(40px,9vw,170px)] leading-none text-transparent">Built to rise</p>
+        <p className="label absolute bottom-6 left-4 text-fg/70 sm:left-8">[ {NET.chain.name} · market layer ]</p>
+      </section>
+
+      {/* 11 Doors */}
+      <section className="relative">
+        <div className="plasma-blob -top-[10%] right-[5%] h-[700px] w-[44%]" aria-hidden />
+        <div className="relative mx-auto max-w-[2560px] px-4 py-24 sm:px-8 lg:py-32">
+          <div className="flex items-end justify-between gap-6">
+            <div>
+              <IndexLine index="009" kicker="Start here" />
+              <h2 className="font-display mt-6 text-[clamp(40px,7.2vw,124px)] leading-[0.92] text-fg">
+                <Scramble text={"Pick your\ndoor"} />
+              </h2>
             </div>
-            <div className="flex flex-wrap gap-3">
-              <ButtonLink href="/launch" variant="primary" size="lg">
-                Launch a Rune
-              </ButtonLink>
-              <ButtonLink href="/docs" size="lg">
-                Read the docs
-              </ButtonLink>
-            </div>
+            <ArrowDown className="mb-3 size-12 shrink-0 text-fg sm:size-16" strokeWidth={1.25} />
+          </div>
+          <div className="mt-14">
+            <Doors />
+          </div>
+        </div>
+      </section>
+
+      {/* 12 Release log on paper: Evmos's news, as the roadmap */}
+      <section className="inverse relative mt-16 -mb-24 pb-8">
+        <TabEdge at="bottom" side="right" fill="var(--bg)" className="bottom-full!" run="min(42vw, 620px)" h={56} />
+        <div className="mx-auto max-w-[2560px] px-4 pt-16 sm:px-8 sm:pt-24">
+          <h2 className="font-display flex flex-wrap justify-between gap-x-[0.3em] text-[clamp(52px,12.4vw,240px)] leading-[0.86] text-fg">
+            <Scramble text="Release" />
+            <Scramble text="log" />
+          </h2>
+          <div className="mt-8 flex flex-wrap items-center justify-between gap-4">
+            <IndexLine index="010" kicker="Roadmap" />
+            <p className="label text-fg-2">
+              {live} features live on {NETWORK_KEY} · status from the same source the app reads
+            </p>
+          </div>
+          <div className="mt-10">
+            <RoadmapRail releases={releases} />
           </div>
         </div>
       </section>
@@ -457,124 +437,21 @@ export default async function Home() {
   );
 }
 
-function ChainPanel({ tone, name, rows, live, footer, footerLabel }: { tone: "btc" | "rh"; name: string; rows: [string, string][]; live: React.ReactNode; footer: React.ReactNode; footerLabel: string }) {
+function ChainCol({ tone, name, live, rows, footer }: { tone: "btc" | "rh" | "ivory"; name: string; live: React.ReactNode; rows: [string, string][]; footer: React.ReactNode }) {
   return (
-    <Panel ticks spot className="flex flex-col">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-5 py-4">
-        <p className="flex items-center gap-2 text-[15px] text-fg">
-          <span className={cx("size-2 rounded-full", tone === "btc" ? "bg-btc" : "bg-rh")} />
-          {name}
-        </p>
-        <Meta className="num">{live}</Meta>
-      </div>
-      <dl className="flex-1 divide-y divide-line px-5">
+    <div>
+      <p className={cx("text-[15px] font-semibold", tone === "btc" ? "text-btc-ink" : tone === "rh" ? "text-rh-ink" : "text-fg")}>[ {name} ]</p>
+      <p className="num mt-2 font-mono text-xs text-fg-2">{live}</p>
+      <dl className="mt-5 divide-y divide-line border-y border-line">
         {rows.map(([k, v]) => (
-          <div key={k} className="flex items-center justify-between gap-4 py-3">
+          <div key={k} className="flex items-center justify-between gap-4 py-2.5">
             <dt className="text-sm text-fg-3">{k}</dt>
             <dd className="text-right text-sm text-fg-2">{v}</dd>
           </div>
         ))}
       </dl>
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line px-5 py-4">
-        <Meta>{footerLabel}</Meta>
-        {footer}
-      </div>
-    </Panel>
-  );
-}
-
-/** Shown until the first reserve check exists: the invariant itself, drawn as the two quantities it compares. */
-function ReserveRule() {
-  return (
-    <div className="grid gap-6 px-5 py-6">
-      {[
-        ["In custody", "Summed from custody UTXOs on Bitcoin", "bg-btc", "100%"],
-        ["Owed to holders", "Token supply + pending releases", "bg-rh", "100%"],
-      ].map(([k, d, tone, w], i) => (
-        <div key={k}>
-          <div className="flex items-baseline justify-between gap-4">
-            <p className="text-sm text-fg">{k}</p>
-            <Meta className="hidden sm:inline">{d}</Meta>
-          </div>
-          <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-raised-2">
-            <div className={cx("h-full rounded-full", tone)} style={{ width: w, opacity: i ? 0.85 : 1 }} />
-          </div>
-        </div>
-      ))}
-      <div className="grid gap-3 border-t border-line pt-5 font-mono text-xs sm:grid-cols-3">
-        <p className="text-fg-2">owed ≤ custody → mint allowed</p>
-        <p className="text-fg-2">owed &gt; custody → gap flagged</p>
-        <p className="text-fg-3">First check runs with the first etching</p>
-      </div>
+      <div className="mt-4">{footer}</div>
     </div>
-  );
-}
-
-const STEPS = [
-  { t: "Fill in the Rune", d: "Name, ticker, supply, divisibility, symbol", chain: "app" },
-  { t: "Commit on Bitcoin", d: "Pay the commit address, wait 6 blocks", chain: "btc" },
-  { t: "Reveal and etch", d: "Runestone etches the full premine to custody", chain: "btc" },
-  { t: "Reserve verified", d: "Runes index shows the premine in custody", chain: "btc" },
-  { t: "Token live", d: "BlockriseLaunchpad mints against the reserve", chain: "rh" },
-  { t: "Trade the curve", d: "WETH in, Rune tokens out, and back", chain: "rh" },
-  { t: "Graduate", d: "Curve completes, Uniswap V2 pool seeded", chain: "rh" },
-] as const;
-
-const STAGE: Record<string, number> = { AWAITING_FUNDS: 1, COMMIT_CONFIRMING: 1, REVEAL_BROADCAST: 2, VERIFYING_RESERVE: 3, ACTIVATING: 4, LIVE: 5 };
-
-function Pipeline({ latest }: { latest?: Awaited<ReturnType<typeof recentLaunches>>[number] }) {
-  const reached = latest ? (STAGE[latest.status] ?? 0) : -1;
-  return (
-    <div className="mt-6">
-      <ol className="grid gap-px overflow-hidden rounded-2xl border border-line bg-line sm:grid-cols-2 lg:grid-cols-7">
-        {STEPS.map((s, i) => (
-          <li key={s.t} className="spot flex flex-col justify-between bg-surface p-4 sm:min-h-36">
-            <div className="flex items-center justify-between">
-              <span className="font-mono text-xs text-fg-3">0{i + 1}</span>
-              <span className={cx("size-1.5 rounded-full", s.chain === "btc" ? "bg-btc" : s.chain === "rh" ? "bg-rh" : "bg-ivory")} />
-            </div>
-            <div className="mt-3 sm:mt-6">
-              <p className="text-sm text-fg">{s.t}</p>
-              <p className="mt-1 text-xs leading-5 text-fg-3">{s.d}</p>
-            </div>
-            {latest && i <= reached && <span className="mt-3 h-px w-full bg-btc/60" />}
-          </li>
-        ))}
-      </ol>
-      {latest && (
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-surface px-5 py-3">
-          <p className="text-sm text-fg-2">
-            Latest launch: <span className="text-fg">{latest.spacedRune}</span> · {latest.statusNote ?? latest.status}
-          </p>
-          <Link href={`/launch/${latest.id}`} className="inline-flex items-center gap-1 text-sm text-fg-2 hover:text-fg">
-            Open tracker <ArrowRight className="size-3.5" strokeWidth={1.5} />
-          </Link>
-        </div>
-      )}
-    </div>
-  );
-}
-
-function BridgeCard({ icon, title, steps, note }: { icon: React.ReactNode; title: string; steps: string[]; note: string }) {
-  return (
-    <Panel ticks spot className="p-6">
-      <div className="flex items-center gap-3">
-        {icon}
-        <p className="text-[15px] text-fg">{title}</p>
-      </div>
-      <ol className="mt-6 space-y-3">
-        {steps.map((s, i) => (
-          <li key={s} className="flex items-start gap-3">
-            <span className="mt-0.5 grid size-5 shrink-0 place-items-center rounded-md border border-line font-mono text-[11px] text-fg-3">{i + 1}</span>
-            <span className="text-sm text-fg-2">{s}</span>
-          </li>
-        ))}
-      </ol>
-      <p className="mt-6 border-t border-line pt-4 text-xs leading-5 text-fg-3">{note}</p>
-      <div className="mt-4">
-        <ExtLink href="/bridge">Open bridge</ExtLink>
-      </div>
-    </Panel>
   );
 }
 
@@ -585,13 +462,11 @@ function ContractsTable({ rows, verified }: { rows: ContractRow[]; verified: num
         <Meta>
           {NET.chain.name} · chain {NET.chain.id}
         </Meta>
-        <Meta>
-          {verified}/{rows.length} verified
-        </Meta>
+        <Meta>{rows.length ? `${verified}/${rows.length} verified` : "reading the explorer"}</Meta>
       </div>
       <div className="divide-y divide-line">
         {rows.map((r) => (
-          <div key={r.address} className="grid gap-3 px-5 py-4 transition-colors duration-150 hover:bg-raised/40 lg:grid-cols-[220px_1fr_auto] lg:items-center lg:gap-6">
+          <div key={r.address} className="grid gap-3 px-5 py-4 transition-colors duration-150 hover:bg-fg/[0.03] lg:grid-cols-[220px_1fr_auto] lg:items-center lg:gap-6">
             <div>
               <p className="font-mono text-sm text-fg">{r.name}</p>
               <Meta>{r.kind}</Meta>

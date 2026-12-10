@@ -47,7 +47,7 @@ export function MarketsTable({ markets }: { markets: MarketRow[] }) {
         </div>
       </div>
 
-      <div className="mt-4 overflow-hidden rounded-2xl border border-line bg-surface">
+      <div className="mt-4 overflow-hidden rounded-xl border border-line bg-surface">
         <div className="hidden grid-cols-[1.6fr_1fr_1fr_1.4fr_0.8fr] gap-4 border-b border-line px-5 py-3 md:grid">
           {["Rune", "Price · WETH", "Volume · WETH", "Curve progress", "Status"].map((h, i) => (
             <Meta key={h} className={i > 0 && i < 3 ? "text-right" : i === 4 ? "text-right" : ""}>
