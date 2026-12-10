@@ -2,11 +2,10 @@
 import { useEffect, useRef, type RefObject } from "react";
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
-import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { SVGLoader } from "three/examples/jsm/loaders/SVGLoader.js";
 import { BTC_PATH } from "@/lib/btc-glyph";
 import { fitName } from "@/lib/name-layout";
-import { MOON_Z, PLANET_Z, createCosmos } from "./cosmos";
+import { MOON_Z, PLANET_Z, SUN, createCosmos } from "./cosmos";
 
 const FRAG_Z = -1; // plane the fragments spiral in
 const FACE = { w: 2.4, h: 2.9 }; // engraving area on the block's front face
@@ -23,7 +22,7 @@ function facePainter(narrow: boolean) {
   const tex = new THREE.CanvasTexture(face);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 4;
-  const paint = (name: string, ghost: boolean) => {
+  const paint = (name: string) => {
     const g = face.getContext("2d")!;
     const W = face.width;
     const H = face.height;
@@ -39,9 +38,9 @@ function facePainter(narrow: boolean) {
       const top = H * 0.56 - (fitted.lines.length * cap + (fitted.lines.length - 1) * gap) / 2;
       fitted.lines.forEach((l, i) => {
         const y = top + cap + i * (cap + gap);
-        g.fillStyle = `rgba(255,214,170,${ghost ? 0.22 : 0.55})`; // lit lower lip of the cut
-        g.fillText(l, W / 2, y + 2 * d);
-        g.fillStyle = `rgba(92,31,0,${ghost ? 0.38 : 0.92})`;
+        g.fillStyle = "rgba(255,214,170,0.72)"; // lit lower lip of the cut
+        g.fillText(l, W / 2, y + (narrow ? 3 : 2) * d);
+        g.fillStyle = "rgba(70,22,0,0.94)";
         g.fillText(l, W / 2, y);
       });
       g.font = `500 ${Math.round(14 * d)}px ${mono}`;
@@ -71,17 +70,56 @@ function glyphGeometry() {
 function blockGeometry() {
   const g = new RoundedBoxGeometry(2.6, 3.1, 1.5, 8, 0.26);
   const pos = g.attributes.position!;
-  const top = new THREE.Color("#e8701c");
-  const bottom = new THREE.Color("#7c2600");
+  const top = new THREE.Color("#f08a34");
+  const bottom = new THREE.Color("#5c1a00");
   const c = new THREE.Color();
   const col = new Float32Array(pos.count * 3);
   for (let i = 0; i < pos.count; i++) {
-    const k = THREE.MathUtils.clamp((pos.getY(i) + 1.55) / 3.1 + (pos.getX(i) < 0 ? 0.08 : -0.04), 0, 1);
+    const k = THREE.MathUtils.clamp(((pos.getY(i) + 1.55) / 3.1) * 0.75 + ((1.3 - pos.getX(i)) / 2.6) * 0.25, 0, 1); // brighter toward the sun, upper left
     c.copy(bottom).lerp(top, k * k);
     col.set([c.r, c.g, c.b], i * 3);
   }
   g.setAttribute("color", new THREE.BufferAttribute(col, 3));
   return g;
+}
+
+/** What the block's clear coat reflects: black sky, the sun, the planet's glow behind it, the moon. No studio. */
+function spaceEnvironment(pmrem: THREE.PMREMGenerator) {
+  const s = new THREE.Scene();
+  s.background = new THREE.Color(0x030303);
+  const orb = (r: number, color: THREE.Color, at: THREE.Vector3) => {
+    const m = new THREE.Mesh(new THREE.SphereGeometry(r, 24, 16), new THREE.MeshBasicMaterial({ color }));
+    m.position.copy(at);
+    s.add(m);
+  };
+  orb(2.2, new THREE.Color(1, 0.92, 0.8).multiplyScalar(24), SUN.clone().multiplyScalar(30));
+  orb(13, new THREE.Color(0.9, 0.5, 0.24).multiplyScalar(0.55), SUN.clone().multiplyScalar(32)); // sun haze: a soft sheen across the clear coat
+  orb(16, new THREE.Color(0.42, 0.14, 0.035), new THREE.Vector3(22, -6, -26));
+  orb(3, new THREE.Color(0.3, 0.42, 0.09), new THREE.Vector3(18, 16, -30));
+  const tex = pmrem.fromScene(s, 0.03).texture;
+  s.traverse((o) => {
+    const m = o as THREE.Mesh;
+    m.geometry?.dispose();
+    (m.material as THREE.Material | undefined)?.dispose();
+  });
+  return tex;
+}
+
+/** Fine grain, so the clear coat catches light unevenly like a real cut stone. */
+function grainTexture() {
+  const c = document.createElement("canvas");
+  c.width = c.height = 256;
+  const g = c.getContext("2d")!;
+  const img = g.createImageData(256, 256);
+  for (let i = 0; i < img.data.length; i += 4) {
+    const v = 190 + Math.random() * 50;
+    img.data.set([v, v, v, 255], i);
+  }
+  g.putImageData(img, 0, 0);
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(2, 2);
+  return t;
 }
 
 const ORB_VERT = /* glsl */ `
@@ -97,23 +135,22 @@ const RING_FRAG = /* glsl */ `
     gl_FragColor = vec4(vec3(1.0, 0.5, 0.16) * a * 0.85, a);
   }`;
 
-type Api = { setName: (name: string, ghost: boolean) => void; etch: () => void };
+type Api = { setName: (name: string) => void; etch: () => void };
 type Props = {
   /** The stage element in the page layout; the core and the block are framed inside it. */
   anchor: RefObject<HTMLElement | null>;
   name: string;
-  ghost: boolean;
   etchKey: number;
   onTap?: () => void;
   onReady?: () => void;
   onFallback?: () => void;
 };
 
-export default function HeroScene({ anchor, name, ghost, etchKey, onTap, onReady, onFallback }: Props) {
+export default function HeroScene({ anchor, name, etchKey, onTap, onReady, onFallback }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const api = useRef<Api | null>(null);
   const tap = useRef(onTap);
-  const named = useRef({ name, ghost });
+  const named = useRef({ name });
   useEffect(() => {
     tap.current = onTap;
   }, [onTap]);
@@ -140,10 +177,10 @@ export default function HeroScene({ anchor, name, ghost, etchKey, onTap, onReady
     camera.lookAt(LOOK);
 
     const pmrem = new THREE.PMREMGenerator(renderer);
-    const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    const envTex = spaceEnvironment(pmrem);
     scene.environment = envTex;
 
-    // The world behind the block: magma core, corona, orbits, stars, nebula.
+    // The world behind the block: ringed planet, moon, stars.
     const cosmos = createCosmos(narrow, renderer.getPixelRatio());
     scene.add(cosmos.group);
 
@@ -154,25 +191,27 @@ export default function HeroScene({ anchor, name, ghost, etchKey, onTap, onReady
     ring.visible = false;
     scene.add(ring);
 
-    // The Rune block: polished amber resin, clear-coated, with a raised ₿.
+    // The Rune block: cut amber stone, clear-coated, with a raised ₿. Lit only by the sun, the planet and the moon.
+    const grain = grainTexture();
     const blockGroup = new THREE.Group();
     const block = new THREE.Mesh(
       blockGeometry(),
       new THREE.MeshPhysicalMaterial({
         vertexColors: true,
-        roughness: 0.3,
+        roughness: 0.36,
+        roughnessMap: grain,
+        bumpMap: grain,
+        bumpScale: 0.35,
         metalness: 0,
-        clearcoat: 1,
-        clearcoatRoughness: 0.12,
-        emissive: new THREE.Color("#ff4a00"),
-        emissiveIntensity: 0.04,
-        envMapIntensity: 0.65,
+        clearcoat: 0.9,
+        clearcoatRoughness: 0.16,
+        envMapIntensity: 1,
       }),
     );
     blockGroup.add(block);
     const glyph = new THREE.Mesh(
       glyphGeometry(),
-      new THREE.MeshPhysicalMaterial({ color: new THREE.Color("#f6b27a"), roughness: 0.32, clearcoat: 0.8, clearcoatRoughness: 0.2, emissive: new THREE.Color("#ff8a30"), emissiveIntensity: 0.05, envMapIntensity: 0.7 }),
+      new THREE.MeshPhysicalMaterial({ color: new THREE.Color("#eea468"), roughness: 0.3, metalness: 0.15, clearcoat: 0.8, clearcoatRoughness: 0.16, envMapIntensity: 1 }),
     );
     glyph.scale.setScalar(0.4);
     glyph.position.set(-0.74, 1.0, 0.79);
@@ -192,26 +231,28 @@ export default function HeroScene({ anchor, name, ghost, etchKey, onTap, onReady
     blockGroup.rotation.set(0.08, -0.3, 0.02);
     scene.add(blockGroup);
 
-    const inner = new THREE.PointLight("#ff7a1a", 2, 12, 2);
+    // Lights come from things in the frame: the sun, the planet's glow behind the block, the moon. The point light only flashes on etch.
+    const inner = new THREE.PointLight("#ff7a1a", 0, 12, 2);
     scene.add(inner);
-    const key = new THREE.DirectionalLight("#fff1e0", 1.35);
-    key.position.set(-5, 6, 7);
-    scene.add(key);
-    const rim = new THREE.DirectionalLight("#ffb27a", 1.8);
-    rim.position.set(-6, 8, -10);
-    scene.add(rim);
-    const lime = new THREE.DirectionalLight("#b8e04a", 0.6);
-    lime.position.set(6, -5, 3);
-    scene.add(lime);
-    scene.add(new THREE.AmbientLight("#2a1c14", 0.6));
+    const sun = new THREE.DirectionalLight("#fff0dc", 2.3);
+    sun.position.copy(SUN).multiplyScalar(10);
+    scene.add(sun);
+    const planetGlow = new THREE.DirectionalLight("#ff5414", 0.95);
+    planetGlow.position.set(6, -1, -8);
+    scene.add(planetGlow);
+    const moonGlow = new THREE.DirectionalLight("#b8e04a", 0.4);
+    moonGlow.position.set(6, 6, -6);
+    scene.add(moonGlow);
+    scene.add(new THREE.AmbientLight("#1c1410", 0.35));
 
-    // Fragments: small blocks spiralling into the core, colored like the four pieces of the mark.
-    const M = narrow ? 32 : 56;
-    const frags = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ toneMapped: false }), M);
-    const tint = [new THREE.Color("#ff8a3d"), new THREE.Color("#b8e03a").multiplyScalar(0.9), new THREE.Color("#efe6d3").multiplyScalar(0.85)];
+    // Debris: shards of the planet's basalt and amber drifting around the block, lit by the same sun.
+    const M = narrow ? 28 : 48;
+    const frags = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), new THREE.MeshStandardMaterial({ roughness: 0.8, metalness: 0.05, flatShading: true }), M);
+    const tint = [new THREE.Color("#3b2c24"), new THREE.Color("#7a3d1c"), new THREE.Color("#d8722a"), new THREE.Color("#8fb22a")];
     const seeds = Array.from({ length: M }, (_, i) => {
-      frags.setColorAt(i, tint[i % 7 === 0 ? 2 : i % 4 === 0 ? 1 : 0]!);
-      return { a0: Math.random() * Math.PI * 2, speed: 0.04 + Math.random() * 0.05, phase: Math.random(), size: 0.05 + Math.random() * 0.09, spin: (Math.random() - 0.5) * 3, tilt: 0.28 + Math.random() * 0.18, z: (Math.random() - 0.5) * 2 };
+      frags.setColorAt(i, tint[i % 11 === 0 ? 3 : i % 4 === 0 ? 2 : i % 2 ? 1 : 0]!);
+      const f = () => 0.55 + Math.random() * 0.8;
+      return { a0: Math.random() * Math.PI * 2, speed: 0.04 + Math.random() * 0.05, phase: Math.random(), size: 0.05 + Math.random() * 0.1, shape: [f(), f(), f()] as const, spin: (Math.random() - 0.5) * 2, tilt: 0.28 + Math.random() * 0.18, z: (Math.random() - 0.5) * 2 };
     });
     scene.add(frags);
     const dummy = new THREE.Object3D();
@@ -243,10 +284,10 @@ export default function HeroScene({ anchor, name, ghost, etchKey, onTap, onReady
       etchAt = timer.getElapsed();
       launched = false;
     };
-    const repaint = () => painter.paint(named.current.name, named.current.ghost);
-    const setName = (name: string, ghost: boolean) => {
-      if (!ghost && name !== named.current.name) nudge = 1;
-      named.current = { name, ghost };
+    const repaint = () => painter.paint(named.current.name);
+    const setName = (name: string) => {
+      if (name !== named.current.name) nudge = 1;
+      named.current = { name };
       repaint();
     };
     let alive = true;
@@ -333,6 +374,9 @@ export default function HeroScene({ anchor, name, ghost, etchKey, onTap, onReady
       const m0 = toWorld(mcx, mcy, MOON_Z, W, H);
       const m1 = toWorld(mcx + mr, mcy, MOON_Z, W, H);
       cosmos.layout({ x: p0.x, y: p0.y, r: p1.x - p0.x }, { x: m0.x, y: m0.y, r: m1.x - m0.x });
+      // Rim light from wherever the planet and the moon sit relative to the block on this screen.
+      planetGlow.position.set(p0.x - base.x, p0.y - base.y, PLANET_Z).normalize().multiplyScalar(10);
+      moonGlow.position.set(m0.x - base.x, m0.y - base.y, MOON_Z).normalize().multiplyScalar(10);
       const f0 = toWorld(cx, cy, FRAG_Z, W, H);
       const f1 = toWorld(cx + bh * 1.1, cy, FRAG_Z, W, H);
       base.fragR = f1.x - f0.x;
@@ -408,7 +452,7 @@ export default function HeroScene({ anchor, name, ghost, etchKey, onTap, onReady
       blockGroup.rotation.y = -0.3 + pointer.x * 0.24 + Math.sin(t * 0.25) * 0.06 + spin;
       blockGroup.rotation.x = 0.08 + pointer.y * 0.09;
       inner.position.set(base.x, blockGroup.position.y - 0.4 * base.s, -1.8);
-      inner.intensity = 0.5 + ease * 0.5 + bump * 7;
+      inner.intensity = bump * 7;
 
       cosmos.update(t, dt, Math.min(1, boost * 0.9 + hover * 0.35), scroll * 1.2);
 
@@ -431,7 +475,8 @@ export default function HeroScene({ anchor, name, ghost, etchKey, onTap, onReady
         const k = Math.sin(Math.PI * Math.min(1, life * 1.15));
         dummy.position.set(base.x + Math.cos(ang) * rr, base.y + Math.sin(ang) * rr * s.tilt + scroll * 0.6, FRAG_Z + s.z + Math.sin(ang) * 0.8);
         dummy.rotation.set(t * s.spin, t * s.spin * 0.7, 0);
-        dummy.scale.setScalar(s.size * k * Math.max(0.6, base.s));
+        const sz = s.size * k * Math.max(0.6, base.s);
+        dummy.scale.set(sz * s.shape[0], sz * s.shape[1], sz * s.shape[2]);
         dummy.updateMatrix();
         frags.setMatrixAt(i, dummy.matrix);
       }
@@ -489,6 +534,7 @@ export default function HeroScene({ anchor, name, ghost, etchKey, onTap, onReady
       });
       painter.tex.dispose();
       envTex.dispose();
+      grain.dispose();
       pmrem.dispose();
       renderer.dispose();
       canvas.remove();
@@ -496,9 +542,9 @@ export default function HeroScene({ anchor, name, ghost, etchKey, onTap, onReady
   }, [anchor, onReady, onFallback]);
 
   useEffect(() => {
-    if (api.current) api.current.setName(name, ghost);
-    else named.current = { name, ghost };
-  }, [name, ghost]);
+    if (api.current) api.current.setName(name);
+    else named.current = { name };
+  }, [name]);
   useEffect(() => {
     if (etchKey) api.current?.etch();
   }, [etchKey]);

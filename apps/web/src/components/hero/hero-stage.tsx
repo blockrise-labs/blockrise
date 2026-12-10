@@ -83,7 +83,7 @@ export function HeroStage({ footer }: { footer?: ReactNode }) {
   const name = finalRuneName(raw);
   const nameRef = useRef(name);
   const demo = useDemoName(!raw);
-  const shown = name || demo.text;
+  const shown = name || demo.full; // the block always carries a whole, legible name; the input types the demo
 
   useEffect(() => {
     nameRef.current = name;
@@ -124,7 +124,7 @@ export function HeroStage({ footer }: { footer?: ReactNode }) {
         <PlasmaFallback className={cx("transition-opacity duration-1000", live && "opacity-0")} />
         {mode === "3d" && (
           <div className={cx("absolute inset-0 transition-opacity duration-1000 ease-out-soft", live ? "opacity-100" : "opacity-0")}>
-            <HeroScene anchor={stage} name={shown} ghost={!name} etchKey={etchKey} onTap={etch} onReady={onReady} onFallback={onFallback} />
+            <HeroScene anchor={stage} name={shown} etchKey={etchKey} onTap={etch} onReady={onReady} onFallback={onFallback} />
           </div>
         )}
       </div>
@@ -146,7 +146,7 @@ export function HeroStage({ footer }: { footer?: ReactNode }) {
 
         {/* The stage the 3D orb and block are framed in; in flow on phones, floating center-right on desktop */}
         <div ref={stage} className="relative mt-4 h-[38svh] min-h-[260px] lg:absolute lg:top-[16%] lg:right-[24%] lg:bottom-[14%] lg:left-[30%] lg:mt-0 lg:h-auto">
-          <DomStage hidden={live} name={shown} ghost={!name} etchKey={etchKey} etched={etched} onTap={etch} />
+          <DomStage hidden={live} name={shown} etchKey={etchKey} etched={etched} onTap={etch} />
           <p className="label absolute -bottom-2 left-1/2 hidden -translate-x-1/2 text-[11px] whitespace-nowrap text-fg-3 lg:block">[ tap the block to etch · drag to spin ]</p>
         </div>
 
@@ -230,11 +230,11 @@ export function HeroStage({ footer }: { footer?: ReactNode }) {
 }
 
 /** Same composition without WebGL: the CSS block at the heart of the CSS plasma. */
-function DomStage({ hidden, name, ghost, etchKey, etched, onTap }: { hidden: boolean; name: string; ghost: boolean; etchKey: number; etched: boolean; onTap: () => void }) {
+function DomStage({ hidden, name, etchKey, etched, onTap }: { hidden: boolean; name: string; etchKey: number; etched: boolean; onTap: () => void }) {
   return (
     <div className={cx("absolute inset-0 grid place-items-center transition-opacity duration-700 ease-out-soft", hidden && "opacity-0")} aria-hidden>
       <div className={cx("w-[min(44vw,210px)] lg:w-[min(16vw,250px)]", !hidden && "pointer-events-auto")} onClick={onTap}>
-        <RuneBlock name={ghost ? "" : name} placeholder={name} sweep={etchKey} etched={etched} />
+        <RuneBlock name={name} placeholder={name} sweep={etchKey} etched={etched} />
       </div>
     </div>
   );

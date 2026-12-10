@@ -139,7 +139,8 @@ const STAR_FRAG = /* glsl */ `
 
 export const PLANET_Z = -40;
 export const MOON_Z = -70;
-const SUN = new THREE.Vector3(-0.62, 0.42, 0.66).normalize();
+/** One sun for the whole hero: the planet, the moon and the block are all lit from here. */
+export const SUN = new THREE.Vector3(-0.62, 0.42, 0.66).normalize();
 const glow = { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, premultipliedAlpha: true } as const;
 
 export function createCosmos(narrow: boolean, pixelRatio: number) {
