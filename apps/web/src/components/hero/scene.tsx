@@ -10,10 +10,10 @@ import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPa
 import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { BTC_PATH } from "@/lib/btc-glyph";
 import { fitName } from "@/lib/name-layout";
-import { PLASMA_ORB } from "../fx/shaders";
+import { CORE_Z, ORBIT_Z, createCosmos } from "./cosmos";
 
 const BG = new THREE.Color("#0b0a09");
-const Z_ORB = -2.6; // the plasma sits behind the block
+const FRAG_Z = -1; // plane the fragments spiral in
 const FACE = { w: 2.4, h: 2.9 }; // engraving area on the block's front face
 
 const cssVar = (v: string, fallback: string) => getComputedStyle(document.documentElement).getPropertyValue(v).trim() || fallback;
@@ -76,8 +76,8 @@ function glyphGeometry() {
 function blockGeometry() {
   const g = new RoundedBoxGeometry(2.6, 3.1, 1.5, 8, 0.26);
   const pos = g.attributes.position!;
-  const top = new THREE.Color("#ff8f33");
-  const bottom = new THREE.Color("#b83a00");
+  const top = new THREE.Color("#e8701c");
+  const bottom = new THREE.Color("#7c2600");
   const c = new THREE.Color();
   const col = new Float32Array(pos.count * 3);
   for (let i = 0; i < pos.count; i++) {
@@ -89,19 +89,6 @@ function blockGeometry() {
   return g;
 }
 
-function radialTexture(stops: [number, string][]) {
-  const c = document.createElement("canvas");
-  c.width = c.height = 256;
-  const g = c.getContext("2d")!;
-  const grd = g.createRadialGradient(128, 128, 0, 128, 128, 128);
-  stops.forEach(([o, col]) => grd.addColorStop(o, col));
-  g.fillStyle = grd;
-  g.fillRect(0, 0, 256, 256);
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  return t;
-}
-
 const ORB_VERT = /* glsl */ `
   varying vec2 vUv;
   void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
@@ -110,14 +97,14 @@ const RING_FRAG = /* glsl */ `
   uniform float uT; varying vec2 vUv;
   void main() {
     float r = length(vUv - 0.5) * 2.0;
-    float w = 0.035 + uT * 0.05;
+    float w = 0.018 + uT * 0.03;
     float a = exp(-pow((r - 0.96) / w, 2.0)) * (1.0 - uT);
-    gl_FragColor = vec4(vec3(1.0, 0.7, 0.4) * a * 2.2, a);
+    gl_FragColor = vec4(vec3(1.0, 0.5, 0.16) * a * 0.85, a);
   }`;
 
 type Api = { setName: (name: string, ghost: boolean) => void; etch: () => void };
 type Props = {
-  /** The stage element in the page layout; the orb and the block are framed inside it. */
+  /** The stage element in the page layout; the core and the block are framed inside it. */
   anchor: RefObject<HTMLElement | null>;
   name: string;
   ghost: boolean;
@@ -144,7 +131,7 @@ export default function HeroScene({ anchor, name, ghost, etchKey, onTap, onReady
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, narrow ? 1.5 : 1.75));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 0.88;
+    renderer.toneMappingExposure = 0.9;
     renderer.setClearColor(BG, 1);
     const canvas = renderer.domElement;
     canvas.style.cssText = "width:100%;height:100%;display:block;touch-action:pan-y";
@@ -162,28 +149,9 @@ export default function HeroScene({ anchor, name, ghost, etchKey, onTap, onReady
     const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     scene.environment = envTex;
 
-    // Plasma orb: the Bitcoin core the Rune is forged in.
-    const orbU = { uTime: { value: 6 }, uRes: { value: new THREE.Vector2(1, 1) }, uMouse: { value: new THREE.Vector2() }, uBoost: { value: 0 } };
-    const orb = new THREE.Mesh(
-      new THREE.PlaneGeometry(1, 1),
-      new THREE.ShaderMaterial({ vertexShader: ORB_VERT, fragmentShader: PLASMA_ORB, uniforms: orbU, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }),
-    );
-    orb.position.z = Z_ORB;
-    scene.add(orb);
-    const nebula = new THREE.Sprite(
-      new THREE.SpriteMaterial({
-        map: radialTexture([
-          [0, "rgba(255,110,20,0.22)"],
-          [0.4, "rgba(190,50,0,0.1)"],
-          [1, "rgba(120,20,0,0)"],
-        ]),
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-        transparent: true,
-      }),
-    );
-    nebula.position.z = Z_ORB - 1;
-    scene.add(nebula);
+    // The world behind the block: magma core, corona, orbits, stars, nebula.
+    const cosmos = createCosmos(narrow, renderer.getPixelRatio());
+    scene.add(cosmos.group);
 
     // Etch shockwave: one ring that leaves the block and fades.
     const ringU = { uT: { value: 1 } };
@@ -192,25 +160,25 @@ export default function HeroScene({ anchor, name, ghost, etchKey, onTap, onReady
     ring.visible = false;
     scene.add(ring);
 
-    // The Rune block: amber, clear-coated, lit from inside, with a raised ₿.
+    // The Rune block: polished amber resin, clear-coated, with a raised ₿.
     const blockGroup = new THREE.Group();
     const block = new THREE.Mesh(
       blockGeometry(),
       new THREE.MeshPhysicalMaterial({
         vertexColors: true,
-        roughness: 0.32,
+        roughness: 0.3,
         metalness: 0,
-        clearcoat: 0.65,
-        clearcoatRoughness: 0.2,
+        clearcoat: 1,
+        clearcoatRoughness: 0.12,
         emissive: new THREE.Color("#ff4a00"),
-        emissiveIntensity: 0.1,
-        envMapIntensity: 0.5,
+        emissiveIntensity: 0.04,
+        envMapIntensity: 0.65,
       }),
     );
     blockGroup.add(block);
     const glyph = new THREE.Mesh(
       glyphGeometry(),
-      new THREE.MeshPhysicalMaterial({ color: new THREE.Color("#ffc58c"), roughness: 0.3, clearcoat: 0.8, clearcoatRoughness: 0.2, emissive: new THREE.Color("#ff8a30"), emissiveIntensity: 0.22, envMapIntensity: 0.7 }),
+      new THREE.MeshPhysicalMaterial({ color: new THREE.Color("#f6b27a"), roughness: 0.32, clearcoat: 0.8, clearcoatRoughness: 0.2, emissive: new THREE.Color("#ff8a30"), emissiveIntensity: 0.05, envMapIntensity: 0.7 }),
     );
     glyph.scale.setScalar(0.4);
     glyph.position.set(-0.74, 1.0, 0.79);
@@ -232,21 +200,21 @@ export default function HeroScene({ anchor, name, ghost, etchKey, onTap, onReady
 
     const inner = new THREE.PointLight("#ff7a1a", 2, 12, 2);
     scene.add(inner);
-    const key = new THREE.DirectionalLight("#fff1e0", 1.4);
+    const key = new THREE.DirectionalLight("#fff1e0", 1.35);
     key.position.set(-5, 6, 7);
     scene.add(key);
-    const rim = new THREE.DirectionalLight("#ffd9b0", 1.4);
+    const rim = new THREE.DirectionalLight("#ffb27a", 1.8);
     rim.position.set(-6, 8, -10);
     scene.add(rim);
-    const lime = new THREE.DirectionalLight("#b8e04a", 0.9);
+    const lime = new THREE.DirectionalLight("#b8e04a", 0.6);
     lime.position.set(6, -5, 3);
     scene.add(lime);
     scene.add(new THREE.AmbientLight("#2a1c14", 0.6));
 
     // Fragments: small blocks spiralling into the core, colored like the four pieces of the mark.
-    const M = narrow ? 36 : 72;
+    const M = narrow ? 32 : 56;
     const frags = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ toneMapped: false }), M);
-    const tint = [new THREE.Color("#ff8a3d").multiplyScalar(1.4), new THREE.Color("#b8e03a").multiplyScalar(1.15), new THREE.Color("#efe6d3")];
+    const tint = [new THREE.Color("#ff8a3d"), new THREE.Color("#b8e03a").multiplyScalar(0.9), new THREE.Color("#efe6d3").multiplyScalar(0.85)];
     const seeds = Array.from({ length: M }, (_, i) => {
       frags.setColorAt(i, tint[i % 7 === 0 ? 2 : i % 4 === 0 ? 1 : 0]!);
       return { a0: Math.random() * Math.PI * 2, speed: 0.04 + Math.random() * 0.05, phase: Math.random(), size: 0.05 + Math.random() * 0.09, spin: (Math.random() - 0.5) * 3, tilt: 0.28 + Math.random() * 0.18, z: (Math.random() - 0.5) * 2 };
@@ -256,10 +224,9 @@ export default function HeroScene({ anchor, name, ghost, etchKey, onTap, onReady
 
     const composer = new EffectComposer(renderer);
     composer.addPass(new RenderPass(scene, camera));
-    const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.42, 0.5, 0.92);
+    const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.28, 0.4, 0.9);
     composer.addPass(bloom);
     composer.addPass(new OutputPass());
-    let useBloom = true;
 
     // Input: tilt with the pointer, drag the block to spin it, click it to etch.
     const pointer = { x: 0, y: 0, tx: 0, ty: 0 };
@@ -338,8 +305,8 @@ export default function HeroScene({ anchor, name, ghost, etchKey, onTap, onReady
     canvas.addEventListener("pointercancel", onUp);
     canvas.addEventListener("pointerleave", onLeave);
 
-    // Composition: center the orb and the block inside the page's stage element.
-    const base = { x: 0, y: 0, s: 1, orbR: 3 };
+    // Composition: center the core and the block inside the page's stage element.
+    const base = { x: 0, y: 0, s: 1, fragR: 3 };
     const plane = new THREE.Plane();
     const toWorld = (px: number, py: number, z: number, W: number, H: number) => {
       ndc.set((px / W) * 2 - 1, -(py / H) * 2 + 1);
@@ -364,15 +331,16 @@ export default function HeroScene({ anchor, name, ghost, etchKey, onTap, onReady
       base.x = c0.x;
       base.y = c0.y;
       base.s = Math.abs(c0.y - c1.y) / 1.55;
-      const orbPx = Math.min(Math.max(a.h * 1.5, a.w * 1.05), H * 1.15, W * 1.3);
-      const o0 = toWorld(cx, cy, Z_ORB, W, H);
-      const o1 = toWorld(cx + orbPx / 2, cy, Z_ORB, W, H);
-      base.orbR = o1.x - o0.x;
-      orb.position.set(o0.x, o0.y, Z_ORB);
-      orb.scale.setScalar((base.orbR * 2) / 0.86);
-      nebula.position.set(o0.x, o0.y, Z_ORB - 1);
-      nebula.scale.setScalar(base.orbR * 4.2);
-      orbU.uRes.value.set(orbPx, orbPx);
+      // Core: a dark sphere a little larger than the block, so its corona frames it like an eclipse.
+      const corePx = Math.min(bh * 1.85, a.w * 1.1, H * 0.9);
+      const k0 = toWorld(cx, cy - bh * 0.05, CORE_Z, W, H);
+      const k1 = toWorld(cx + corePx / 2, cy - bh * 0.05, CORE_Z, W, H);
+      const o0 = toWorld(cx, cy, ORBIT_Z, W, H);
+      const o1 = toWorld(cx + bh * 0.62, cy, ORBIT_Z, W, H);
+      cosmos.layout({ x: k0.x, y: k0.y, r: k1.x - k0.x }, { x: o0.x, y: o0.y, r: o1.x - o0.x });
+      const f0 = toWorld(cx, cy, FRAG_Z, W, H);
+      const f1 = toWorld(cx + corePx * 0.62, cy, FRAG_Z, W, H);
+      base.fragR = f1.x - f0.x;
       repaint();
     };
     const resize = () => {
@@ -447,14 +415,9 @@ export default function HeroScene({ anchor, name, ghost, etchKey, onTap, onReady
       blockGroup.rotation.y = -0.3 + pointer.x * 0.24 + Math.sin(t * 0.25) * 0.06 + spin;
       blockGroup.rotation.x = 0.08 + pointer.y * 0.09;
       inner.position.set(base.x, blockGroup.position.y - 0.4 * base.s, -1.8);
-      inner.intensity = 1.2 + ease * 1.2 + bump * 9;
+      inner.intensity = 0.5 + ease * 0.5 + bump * 7;
 
-      orbU.uTime.value += dt * (1 + boost * 2.5);
-      orbU.uMouse.value.set(pointer.x, -pointer.y);
-      orbU.uBoost.value = Math.min(1, boost * 0.9 + hover * 0.35);
-      orb.position.y = base.y + scroll * 0.6;
-      orb.rotation.z = t * 0.01;
-      nebula.material.opacity = 0.85 + boost * 0.4;
+      cosmos.update(t, dt, Math.min(1, boost * 0.9 + hover * 0.35), pointer.x, pointer.y, scroll * 1.2);
 
       const w = t - waveAt;
       ring.visible = w >= 0 && w < 1.6;
@@ -470,10 +433,10 @@ export default function HeroScene({ anchor, name, ghost, etchKey, onTap, onReady
         const s = seeds[i]!;
         s.phase = (s.phase + s.speed * climb * dt) % 1;
         const life = s.phase;
-        const rr = base.orbR * (1.05 - life * 0.9);
+        const rr = base.fragR * (1.05 - life * 0.9);
         const ang = s.a0 + life * Math.PI * 3.2 + t * 0.05;
         const k = Math.sin(Math.PI * Math.min(1, life * 1.15));
-        dummy.position.set(base.x + Math.cos(ang) * rr, base.y + Math.sin(ang) * rr * s.tilt + scroll * 0.6, Z_ORB * 0.4 + s.z + Math.sin(ang) * 0.8);
+        dummy.position.set(base.x + Math.cos(ang) * rr, base.y + Math.sin(ang) * rr * s.tilt + scroll * 0.6, FRAG_Z + s.z + Math.sin(ang) * 0.8);
         dummy.rotation.set(t * s.spin, t * s.spin * 0.7, 0);
         dummy.scale.setScalar(s.size * k * Math.max(0.6, base.s));
         dummy.updateMatrix();
@@ -483,8 +446,7 @@ export default function HeroScene({ anchor, name, ghost, etchKey, onTap, onReady
 
       camera.position.set(CAM.x + pointer.x * 0.35, CAM.y - pointer.y * 0.2 + scroll * 0.5, CAM.z);
       camera.lookAt(LOOK);
-      if (useBloom) composer.render();
-      else renderer.render(scene, camera);
+      composer.render();
 
       const now = performance.now();
       const fdt = now - lastT;
@@ -500,7 +462,7 @@ export default function HeroScene({ anchor, name, ghost, etchKey, onTap, onReady
           frames = 0;
           acc = 0;
           if (avg > 34 && stage === 0) {
-            useBloom = false;
+            bloom.enabled = false;
             renderer.setPixelRatio(1);
             resize();
             stage = 1;
@@ -533,7 +495,6 @@ export default function HeroScene({ anchor, name, ghost, etchKey, onTap, onReady
         if (Array.isArray(mat)) mat.forEach((x) => x.dispose());
         else mat?.dispose();
       });
-      nebula.material.map?.dispose();
       painter.tex.dispose();
       bloom.dispose();
       composer.dispose();

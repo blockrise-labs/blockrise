@@ -4,7 +4,8 @@ export const VERT = /* glsl */ `
   varying vec2 vUv;
   void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
 
-const COMMON = /* glsl */ `
+/** Shared GLSL: the standard uniforms, 2D value noise, fbm, ridged noise, the Bitcoin plasma ramp and grain. */
+export const GLSL_COMMON = /* glsl */ `
   precision highp float;
   uniform float uTime; uniform vec2 uRes; uniform vec2 uMouse; uniform float uBoost;
   varying vec2 vUv;
@@ -27,34 +28,9 @@ const COMMON = /* glsl */ `
   }
   float grain(vec2 fc, float t) { return hash(fc + fract(t) * 91.7) - 0.5; }`;
 
-/** The hero orb: filaments of plasma spiralling into a white-hot core. Drawn on a square plane; alpha follows intensity. */
-export const PLASMA_ORB = /* glsl */ `
-  ${COMMON}
-  void main() {
-    vec2 p = (vUv - 0.5) * 2.0;
-    p -= uMouse * 0.05;
-    float r = length(p);
-    float a = atan(p.y, p.x);
-    float t = uTime * (0.11 + uBoost * 0.12);
-    float sw = a + 1.55 / (r + 0.32) - t * 1.6;
-    vec2 q = vec2(cos(sw), sin(sw)) * r * 2.3;
-    vec2 w = vec2(fbm(q * 1.2 + t), fbm(q * 1.2 - t + 3.1));
-    float fil = ridge(q * 1.55 + w * 1.9 + vec2(t * 0.6, -t));
-    fil = pow(fil, 3.2);
-    float body = smoothstep(1.0, 0.45, r);
-    float rim = exp(-pow((r - 0.74) / 0.17, 2.0));
-    float core = exp(-r * r * 22.0);
-    float haze = exp(-r * 2.6) * 0.2;
-    float I = fil * (body * 1.25 + rim * 0.75) + core * 0.55 + haze;
-    I *= 0.85 + uBoost * 0.7;
-    I *= smoothstep(1.0, 0.82, r);
-    vec3 col = ramp(I * 0.82) * I;
-    gl_FragColor = vec4(col, clamp(I * 1.2, 0.0, 1.0));
-  }`;
-
 /** Custody as a black hole: photon ring, lensed accretion disk, nothing escapes uncounted. */
 export const BLACK_HOLE = /* glsl */ `
-  ${COMMON}
+  ${GLSL_COMMON}
   void main() {
     float asp = uRes.x / uRes.y;
     vec2 p = (vUv - 0.5) * vec2(asp, 1.0) * 2.0;
@@ -87,7 +63,7 @@ export const BLACK_HOLE = /* glsl */ `
 
 /** Robinhood Chain horizon: a planet limb lit from above, lime atmosphere, slow rotation. */
 export const HORIZON = /* glsl */ `
-  ${COMMON}
+  ${GLSL_COMMON}
   void main() {
     float asp = uRes.x / uRes.y;
     vec2 p = (vUv - vec2(0.5, 0.0)) * vec2(asp, 1.0);
@@ -119,7 +95,7 @@ export const HORIZON = /* glsl */ `
 
 /** Smoke of plasma drifting sideways: the footer strip and card art. */
 export const EMBER = /* glsl */ `
-  ${COMMON}
+  ${GLSL_COMMON}
   void main() {
     float asp = uRes.x / uRes.y;
     vec2 p = vUv * vec2(asp, 1.0) * 1.4 + uMouse * 0.08;

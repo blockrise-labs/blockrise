@@ -33,15 +33,13 @@ export function useHeroMode() {
   return { mode, live: mode === "3d" && ready, onReady, onFallback };
 }
 
-/** CSS plasma behind the DOM stage: shows before the 3D scene fades in, and stays where WebGL can't run. */
+/** CSS stand-in for the 3D world: dim nebula, a dark core with its corona, one orbit. Shows until WebGL is ready. */
 export function PlasmaFallback({ className = "" }: { className?: string }) {
   return (
     <div className={`absolute inset-0 overflow-hidden ${className}`} aria-hidden>
-      <div className="absolute top-[52%] left-1/2 aspect-square w-[min(120vw,1100px)] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[radial-gradient(closest-side,#fff1dc_0%,#ffb36b_7%,#f46806_22%,rgba(160,40,0,0.55)_48%,rgba(80,16,0,0.18)_70%,transparent)] lg:left-[52%]" />
-      <div
-        className="absolute top-[52%] left-1/2 aspect-square w-[min(110vw,980px)] -translate-x-1/2 -translate-y-1/2 rounded-full opacity-60 mix-blend-screen lg:left-[52%]"
-        style={{ background: "repeating-conic-gradient(from 0deg, rgba(255,180,110,0.0) 0deg 9deg, rgba(255,150,70,0.22) 11deg, rgba(255,180,110,0) 14deg)", maskImage: "radial-gradient(closest-side, #000 30%, transparent 75%)", animation: "spin-slow 90s linear infinite" }}
-      />
+      <div className="absolute inset-0 bg-[radial-gradient(60%_55%_at_55%_50%,rgba(110,26,0,0.28),transparent_70%),radial-gradient(30%_30%_at_85%_80%,rgba(120,150,20,0.08),transparent_70%)]" />
+      <div className="absolute top-[52%] left-1/2 aspect-square w-[min(78vw,560px)] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[radial-gradient(circle,#140d0a_0%,#120b08_60%,#3a1404_66%,rgba(244,104,6,0.55)_68.5%,rgba(244,104,6,0.16)_71%,transparent_75%)] lg:left-[54%]" />
+      <div className="absolute top-[52%] left-1/2 h-[min(16vw,120px)] w-[min(96vw,760px)] -translate-x-1/2 -translate-y-1/2 -rotate-12 rounded-[50%] border border-fg/15 lg:left-[54%]" />
     </div>
   );
 }
