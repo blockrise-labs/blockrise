@@ -16,7 +16,7 @@ export function StatFrames({ initial, btcLabel, rhLabel, cells }: { initial: Pul
   return (
     <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
       {stats.map((s) => (
-        <div key={s.k} className="frame group relative flex h-40 flex-col justify-between rounded-xl bg-bg/40 px-6 py-5 backdrop-blur-[2px] sm:h-48">
+        <div key={s.k} className="frame group relative flex h-40 flex-col justify-between rounded-xl bg-bg/55 px-6 py-5 sm:h-48">
           <p className="label text-fg-3">{s.k}</p>
           <div className="flex items-center gap-5">
             <span

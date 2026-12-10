@@ -196,7 +196,7 @@ export default async function Home() {
             uncounted
           </p>
           <div className="absolute inset-x-4 bottom-20 sm:inset-x-auto sm:right-8 sm:w-[min(540px,calc(100%-4rem))] lg:top-1/2 lg:bottom-auto lg:-translate-y-1/2">
-            <Panel ticks className="overflow-hidden bg-bg/70 backdrop-blur-md">
+            <Panel ticks className="overflow-hidden bg-bg/85">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-5 py-3">
                 <Meta>{checks.length ? "Latest reserve checks" : "The rule every check enforces"}</Meta>
                 <Meta className="num">

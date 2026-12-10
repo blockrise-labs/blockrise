@@ -126,6 +126,7 @@ function Overlay({ path, onClose }: { path: string; onClose: () => void }) {
       aria-modal="true"
       aria-label="Site menu"
       data-theme="dark"
+      data-lenis-prevent
       className="fixed inset-0 z-[45] overflow-y-auto bg-bg-deep pt-16 lg:pt-[72px]"
       initial={reduce ? { opacity: 0 } : { clipPath: "circle(0% at calc(100% - 52px) 36px)" }}
       animate={reduce ? { opacity: 1 } : { clipPath: "circle(150% at calc(100% - 52px) 36px)" }}

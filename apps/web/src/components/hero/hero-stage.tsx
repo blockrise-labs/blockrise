@@ -82,7 +82,15 @@ export function HeroStage({ footer }: { footer?: ReactNode }) {
   const [etched, setEtched] = useState(false);
   const name = finalRuneName(raw);
   const nameRef = useRef(name);
-  const demo = useDemoName(!raw);
+  const [onScreen, setOnScreen] = useState(true);
+  useEffect(() => {
+    const el = stage.current;
+    if (!el) return;
+    const io = new IntersectionObserver(([e]) => setOnScreen(Boolean(e?.isIntersecting)));
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+  const demo = useDemoName(!raw && onScreen); // the typing re-renders the hero, so it rests while the hero is scrolled away
   const shown = name || demo.full; // the block always carries a whole, legible name; the input types the demo
 
   useEffect(() => {
@@ -170,7 +178,7 @@ export function HeroStage({ footer }: { footer?: ReactNode }) {
                 e.preventDefault();
                 etch();
               }}
-              className="mt-6 flex h-14 w-full items-center gap-2 rounded-md border border-line-2 bg-bg/70 pr-1.5 pl-4 backdrop-blur-md transition-[border-color,box-shadow] duration-200 ease-out-soft focus-within:border-btc/70 focus-within:shadow-[0_0_0_4px_rgba(244,104,6,0.14)]"
+              className="mt-6 flex h-14 w-full items-center gap-2 rounded-md border border-line-2 bg-bg/85 pr-1.5 pl-4 transition-[border-color,box-shadow] duration-200 ease-out-soft focus-within:border-btc/70 focus-within:shadow-[0_0_0_4px_rgba(244,104,6,0.14)]"
             >
               <span aria-hidden className="font-mono text-base text-btc-ink">
                 ›

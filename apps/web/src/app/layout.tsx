@@ -1,10 +1,12 @@
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono, Kode_Mono } from "next/font/google";
+import "lenis/dist/lenis.css";
 import "./globals.css";
 import { Providers } from "@/components/providers";
 import { Header } from "@/components/header";
 import { Footer } from "@/components/footer";
 import { Spotlight } from "@/components/spotlight";
+import { SmoothScroll } from "@/components/smooth-scroll";
 import { SpaceBackdrop } from "@/components/space-backdrop";
 import { themeScript } from "@/components/theme-toggle";
 import { SITE_URL, IS_TESTNET } from "@/lib/network";
@@ -40,6 +42,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <SpaceBackdrop />
           <Header />
           <Spotlight />
+          <SmoothScroll />
           <main id="main" className="overflow-x-clip">{children}</main>
           <Footer />
         </Providers>

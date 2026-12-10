@@ -113,11 +113,10 @@ export const EMBER = /* glsl */ `
 
 /**
  * Deep sky behind every page: Milky Way band with dust lanes, dim emission nebulae, four star layers.
- * Works in viewport pixels and scrolls with uScroll at different rates per layer, so the page drifts through space.
+ * Works in viewport pixels; the page scroll moves the whole canvas on the compositor (see .space-fixed), so the shader never redraws for it.
  */
 export const SPACE = /* glsl */ `
   ${GLSL_COMMON}
-  uniform float uScroll;
   vec3 stars(vec2 px, float cell, float dens, float seed, float sizeK, bool spikes) {
     vec2 gp = px / cell;
     vec2 g = floor(gp);
@@ -143,7 +142,7 @@ export const SPACE = /* glsl */ `
   void main() {
     vec2 px = vUv * uRes;
     vec2 m = uMouse * vec2(10.0, 6.0);
-    vec2 sky = (px - vec2(0.0, uScroll * 0.035) - m * 0.3) / 900.0;
+    vec2 sky = (px - m * 0.3) / 900.0;
     float t = uTime * 0.004;
 
     // The band: a slow diagonal river of unresolved stars, warm at the core, cold at the edges.
@@ -169,10 +168,10 @@ export const SPACE = /* glsl */ `
     col += vec3(0.05, 0.085, 0.014) * pow(fbm(sky * 0.9 - q + 9.0), 4.5) * 0.9;
 
     // Stars: farther layers drift slower as the page scrolls.
-    col += stars(px - vec2(0.0, uScroll * 0.03) - m * 0.2, 7.0, 0.04 + band * 0.32, 1.0, 0.55, false) * (0.5 + band);
-    col += stars(px - vec2(0.0, uScroll * 0.06) - m * 0.4, 26.0, 0.3, 2.0, 0.65, false);
-    col += stars(px - vec2(0.0, uScroll * 0.11) - m * 0.7, 86.0, 0.42, 3.0, 0.85, false);
-    col += stars(px - vec2(0.0, uScroll * 0.18) - m * 1.0, 230.0, 0.38, 4.0, 1.05, true);
+    col += stars(px - m * 0.2, 7.0, 0.04 + band * 0.32, 1.0, 0.55, false) * (0.5 + band);
+    col += stars(px - m * 0.4, 26.0, 0.3, 2.0, 0.65, false);
+    col += stars(px - m * 0.7, 86.0, 0.42, 3.0, 0.85, false);
+    col += stars(px - m * 1.0, 230.0, 0.38, 4.0, 1.05, true);
 
     float vign = smoothstep(1.25, 0.35, length((vUv - 0.5) * vec2(1.2, 1.0)));
     col = mix(vec3(0.03, 0.027, 0.024), col, 0.55 + vign * 0.45);

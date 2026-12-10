@@ -160,7 +160,7 @@ export default function HeroScene({ anchor, name, etchKey, onTap, onReady, onFal
     if (!el) return;
     const narrow = el.clientWidth < 768;
     const renderer = new THREE.WebGLRenderer({ antialias: !narrow, alpha: true, powerPreference: "high-performance" });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, narrow ? 1.5 : 1.75));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 0.9;
@@ -536,7 +536,9 @@ export default function HeroScene({ anchor, name, etchKey, onTap, onReady, onFal
       envTex.dispose();
       grain.dispose();
       pmrem.dispose();
+      timer.dispose();
       renderer.dispose();
+      renderer.forceContextLoss(); // free the GPU context now, not whenever GC gets to it
       canvas.remove();
     };
   }, [anchor, onReady, onFallback]);

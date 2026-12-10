@@ -51,13 +51,21 @@ export function OrbitMap({ nodes }: { nodes: OrbitNode[] }) {
       raf = requestAnimationFrame(tick);
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
-      if (paused.current || document.hidden) return;
+      if (paused.current || document.hidden || !seen) return;
       for (let i = 0; i < phase.length; i++) phase[i] = (phase[i]! + speed[i]! * dt) % 1;
       place();
     };
+    // Off screen the orbits stop, so the diagram costs nothing while the page scrolls past it.
+    let seen = false;
+    const io = new IntersectionObserver(([e]) => (seen = Boolean(e?.isIntersecting)));
+    const svg = refs.current.find(Boolean)?.ownerSVGElement;
+    if (svg) io.observe(svg);
     place();
     if (!calm) raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
+    return () => {
+      cancelAnimationFrame(raf);
+      io.disconnect();
+    };
   }, [nodes]);
   const shown = nodes[hover ?? sel];
   return (
