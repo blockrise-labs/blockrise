@@ -5,8 +5,7 @@ import { VERT } from "./shaders";
 
 /**
  * Full-bleed procedural visual on three.js. Loads three lazily, compiles off the scroll path, renders below device
- * resolution (the art is soft), runs only while on screen and the page is not scrolling, follows the pointer,
- * and holds one still frame for reduced motion.
+ * resolution (the art is soft), runs only while on screen, follows the pointer, and holds one still frame for reduced motion.
  * `className` should carry a CSS gradient: it shows before the first frame and wherever WebGL is missing.
  */
 export function ShaderCanvas({
@@ -71,10 +70,6 @@ export function ShaderCanvas({
         m.hover = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom ? 1 : 0;
       };
       window.addEventListener("pointermove", onMove, { passive: true });
-      // Hold the frame while the page scrolls: the GPU goes to the compositor, and nobody watches a backdrop mid-flick.
-      let scrolledAt = 0;
-      const onScroll = () => (scrolledAt = performance.now());
-      window.addEventListener("scroll", onScroll, { passive: true });
 
       let visible = false;
       const io = new IntersectionObserver(([e]) => (visible = Boolean(e?.isIntersecting)), { rootMargin: "120px 0px" });
@@ -86,8 +81,8 @@ export function ShaderCanvas({
       let shown = false;
       const tick = (now: number) => {
         raf = requestAnimationFrame(tick);
-        if (!visible || document.hidden || (shown && now - scrolledAt < 180) || (fps && shown && now - drawn < 1000 / fps)) return;
-        u.uTime.value += Math.min(0.05, (now - last) / 1000); // time only moves on drawn frames, so a held frame resumes without a jump
+        if (!visible || document.hidden || (fps && shown && now - drawn < 1000 / fps)) return;
+        u.uTime.value += Math.min(0.05, (now - last) / 1000);
         last = now;
         drawn = now;
         m.x += (m.tx - m.x) * 0.05;
@@ -106,7 +101,6 @@ export function ShaderCanvas({
         ro.disconnect();
         io.disconnect();
         window.removeEventListener("pointermove", onMove);
-        window.removeEventListener("scroll", onScroll);
         quad.geometry.dispose();
         mat.dispose();
         renderer.dispose();
