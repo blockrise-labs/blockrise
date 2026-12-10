@@ -5,6 +5,7 @@ import { Providers } from "@/components/providers";
 import { Header } from "@/components/header";
 import { Footer } from "@/components/footer";
 import { Spotlight } from "@/components/spotlight";
+import { SpaceBackdrop } from "@/components/space-backdrop";
 import { themeScript } from "@/components/theme-toggle";
 import { SITE_URL, IS_TESTNET } from "@/lib/network";
 
@@ -36,6 +37,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-lg focus:bg-surface focus:px-3 focus:py-2">
             Skip to content
           </a>
+          <SpaceBackdrop />
           <Header />
           <Spotlight />
           <main id="main" className="overflow-x-clip">{children}</main>

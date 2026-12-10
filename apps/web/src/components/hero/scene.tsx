@@ -4,15 +4,10 @@ import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { SVGLoader } from "three/examples/jsm/loaders/SVGLoader.js";
-import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
-import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
-import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
-import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { BTC_PATH } from "@/lib/btc-glyph";
 import { fitName } from "@/lib/name-layout";
-import { CORE_Z, ORBIT_Z, createCosmos } from "./cosmos";
+import { MOON_Z, PLANET_Z, createCosmos } from "./cosmos";
 
-const BG = new THREE.Color("#0b0a09");
 const FRAG_Z = -1; // plane the fragments spiral in
 const FACE = { w: 2.4, h: 2.9 }; // engraving area on the block's front face
 
@@ -127,18 +122,17 @@ export default function HeroScene({ anchor, name, ghost, etchKey, onTap, onReady
     const el = host.current;
     if (!el) return;
     const narrow = el.clientWidth < 768;
-    const renderer = new THREE.WebGLRenderer({ antialias: !narrow, powerPreference: "high-performance" });
+    const renderer = new THREE.WebGLRenderer({ antialias: !narrow, alpha: true, powerPreference: "high-performance" });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, narrow ? 1.5 : 1.75));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 0.9;
-    renderer.setClearColor(BG, 1);
+    renderer.setClearColor(0x000000, 0); // transparent: the site sky shows through
     const canvas = renderer.domElement;
     canvas.style.cssText = "width:100%;height:100%;display:block;touch-action:pan-y";
     el.appendChild(canvas);
 
     const scene = new THREE.Scene();
-    scene.background = BG;
     const camera = new THREE.PerspectiveCamera(34, 1, 0.1, 400);
     const CAM = new THREE.Vector3(0, 0.6, 14);
     const LOOK = new THREE.Vector3(0, 0, 0);
@@ -222,11 +216,6 @@ export default function HeroScene({ anchor, name, ghost, etchKey, onTap, onReady
     scene.add(frags);
     const dummy = new THREE.Object3D();
 
-    const composer = new EffectComposer(renderer);
-    composer.addPass(new RenderPass(scene, camera));
-    const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.28, 0.4, 0.9);
-    composer.addPass(bloom);
-    composer.addPass(new OutputPass());
 
     // Input: tilt with the pointer, drag the block to spin it, click it to etch.
     const pointer = { x: 0, y: 0, tx: 0, ty: 0 };
@@ -331,15 +320,21 @@ export default function HeroScene({ anchor, name, ghost, etchKey, onTap, onReady
       base.x = c0.x;
       base.y = c0.y;
       base.s = Math.abs(c0.y - c1.y) / 1.55;
-      // Core: a dark sphere a little larger than the block, so its corona frames it like an eclipse.
-      const corePx = Math.min(bh * 1.85, a.w * 1.1, H * 0.9);
-      const k0 = toWorld(cx, cy - bh * 0.05, CORE_Z, W, H);
-      const k1 = toWorld(cx + corePx / 2, cy - bh * 0.05, CORE_Z, W, H);
-      const o0 = toWorld(cx, cy, ORBIT_Z, W, H);
-      const o1 = toWorld(cx + bh * 0.62, cy, ORBIT_Z, W, H);
-      cosmos.layout({ x: k0.x, y: k0.y, r: k1.x - k0.x }, { x: o0.x, y: o0.y, r: o1.x - o0.x });
+      // A giant planet off to the right, cropped by the frame; on narrow screens it rises under the block.
+      const wide = W >= 1024;
+      const pr = wide ? Math.min(H * 0.62, W * 0.4) : W * 0.95;
+      const pcx = wide ? W * 0.8 : W * 0.78;
+      const pcy = wide ? H * 0.6 : cy + pr * 0.68;
+      const p0 = toWorld(pcx, pcy, PLANET_Z, W, H);
+      const p1 = toWorld(pcx + pr, pcy, PLANET_Z, W, H);
+      const mr = wide ? 26 : 16;
+      const mcx = wide ? W * 0.93 : W * 0.84;
+      const mcy = wide ? H * 0.15 : Math.max(96, a.y - 8);
+      const m0 = toWorld(mcx, mcy, MOON_Z, W, H);
+      const m1 = toWorld(mcx + mr, mcy, MOON_Z, W, H);
+      cosmos.layout({ x: p0.x, y: p0.y, r: p1.x - p0.x }, { x: m0.x, y: m0.y, r: m1.x - m0.x });
       const f0 = toWorld(cx, cy, FRAG_Z, W, H);
-      const f1 = toWorld(cx + corePx * 0.62, cy, FRAG_Z, W, H);
+      const f1 = toWorld(cx + bh * 1.1, cy, FRAG_Z, W, H);
       base.fragR = f1.x - f0.x;
       repaint();
     };
@@ -347,8 +342,6 @@ export default function HeroScene({ anchor, name, ghost, etchKey, onTap, onReady
       const w = el.clientWidth;
       const h = el.clientHeight;
       renderer.setSize(w, h, false);
-      composer.setSize(w, h);
-      bloom.resolution.set(w / 2, h / 2);
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
       place();
@@ -363,7 +356,7 @@ export default function HeroScene({ anchor, name, ghost, etchKey, onTap, onReady
     const io = new IntersectionObserver(([e]) => (visible = Boolean(e?.isIntersecting)), { threshold: 0 });
     io.observe(el);
 
-    // Frame-time guard: drop bloom, then fall back to the static drawing if the device can't keep up.
+    // Frame-time guard: drop to 1x pixels, then fall back to the static drawing if the device can't keep up.
     let stage = 0;
     let frames = 0;
     let acc = 0;
@@ -417,7 +410,7 @@ export default function HeroScene({ anchor, name, ghost, etchKey, onTap, onReady
       inner.position.set(base.x, blockGroup.position.y - 0.4 * base.s, -1.8);
       inner.intensity = 0.5 + ease * 0.5 + bump * 7;
 
-      cosmos.update(t, dt, Math.min(1, boost * 0.9 + hover * 0.35), pointer.x, pointer.y, scroll * 1.2);
+      cosmos.update(t, dt, Math.min(1, boost * 0.9 + hover * 0.35), scroll * 1.2);
 
       const w = t - waveAt;
       ring.visible = w >= 0 && w < 1.6;
@@ -446,7 +439,7 @@ export default function HeroScene({ anchor, name, ghost, etchKey, onTap, onReady
 
       camera.position.set(CAM.x + pointer.x * 0.35, CAM.y - pointer.y * 0.2 + scroll * 0.5, CAM.z);
       camera.lookAt(LOOK);
-      composer.render();
+      renderer.render(scene, camera);
 
       const now = performance.now();
       const fdt = now - lastT;
@@ -462,7 +455,6 @@ export default function HeroScene({ anchor, name, ghost, etchKey, onTap, onReady
           frames = 0;
           acc = 0;
           if (avg > 34 && stage === 0) {
-            bloom.enabled = false;
             renderer.setPixelRatio(1);
             resize();
             stage = 1;
@@ -496,8 +488,6 @@ export default function HeroScene({ anchor, name, ghost, etchKey, onTap, onReady
         else mat?.dispose();
       });
       painter.tex.dispose();
-      bloom.dispose();
-      composer.dispose();
       envTex.dispose();
       pmrem.dispose();
       renderer.dispose();

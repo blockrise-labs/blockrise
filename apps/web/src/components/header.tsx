@@ -32,9 +32,13 @@ export function Header() {
     return () => window.removeEventListener("scroll", on);
   }, []);
   const solid = scrolled || open;
+  const overHero = path === "/" && !solid; // the hero is always night, so the bar reads light-on-dark over it in both themes
   return (
     <>
-      <header className={cx("sticky top-0 z-50 transition-[background-color,border-color,backdrop-filter] duration-300", solid && !open ? "border-b border-line bg-bg/80 backdrop-blur-md" : "border-b border-transparent")}>
+      <header
+        data-theme={overHero ? "dark" : undefined}
+        className={cx("sticky top-0 z-50 transition-[background-color,border-color,backdrop-filter] duration-300", solid && !open ? "border-b border-line bg-bg/80 backdrop-blur-md" : "border-b border-transparent", overHero && "bg-transparent!")}
+      >
         <div className="mx-auto flex h-16 max-w-[2560px] items-center gap-6 px-4 sm:px-8 lg:h-[72px]">
           <Link href="/" className="group flex items-center gap-2.5" aria-label="Blockrise home">
             <Mark size={26} className="transition-transform duration-500 ease-out-soft group-hover:rotate-90" />

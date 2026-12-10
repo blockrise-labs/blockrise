@@ -33,13 +33,12 @@ export function useHeroMode() {
   return { mode, live: mode === "3d" && ready, onReady, onFallback };
 }
 
-/** CSS stand-in for the 3D world: dim nebula, a dark core with its corona, one orbit. Shows until WebGL is ready. */
+/** CSS stand-in for the 3D world: the ringed planet lit from the upper left. Shows until WebGL is ready. */
 export function PlasmaFallback({ className = "" }: { className?: string }) {
   return (
     <div className={`absolute inset-0 overflow-hidden ${className}`} aria-hidden>
-      <div className="absolute inset-0 bg-[radial-gradient(60%_55%_at_55%_50%,rgba(110,26,0,0.28),transparent_70%),radial-gradient(30%_30%_at_85%_80%,rgba(120,150,20,0.08),transparent_70%)]" />
-      <div className="absolute top-[52%] left-1/2 aspect-square w-[min(78vw,560px)] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[radial-gradient(circle,#140d0a_0%,#120b08_60%,#3a1404_66%,rgba(244,104,6,0.55)_68.5%,rgba(244,104,6,0.16)_71%,transparent_75%)] lg:left-[54%]" />
-      <div className="absolute top-[52%] left-1/2 h-[min(16vw,120px)] w-[min(96vw,760px)] -translate-x-1/2 -translate-y-1/2 -rotate-12 rounded-[50%] border border-fg/15 lg:left-[54%]" />
+      <div className="absolute top-[78%] left-[78%] aspect-square w-[190vw] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[radial-gradient(circle_at_32%_30%,#7a4424_0%,#4a2512_28%,#1c0f08_58%,#0d0806_72%)] shadow-[-10px_-8px_40px_rgba(244,104,6,0.35)] lg:top-[60%] lg:left-[80%] lg:w-[min(124vh,80vw)]" />
+      <div className="absolute top-[60%] left-[80%] hidden h-[22vh] w-[min(250vh,150vw)] -translate-x-1/2 -translate-y-1/2 -rotate-[17deg] rounded-[50%] border-[10px] border-[#c9a77f]/10 lg:block" />
     </div>
   );
 }

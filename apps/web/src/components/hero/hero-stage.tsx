@@ -2,6 +2,7 @@
 import { ArrowRight, Check, CircleDashed, Download, LoaderCircle } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { SpaceBackdrop } from "../space-backdrop";
 import { HeroScene, PlasmaFallback, useHeroMode } from "./hero-visual";
 import { RuneBlock } from "../landing/rune-block";
 import { Button, HudNotes, cx } from "../ui/primitives";
@@ -118,7 +119,8 @@ export function HeroStage({ footer }: { footer?: ReactNode }) {
 
   return (
     <>
-      <div className="absolute inset-0" aria-hidden>
+      <SpaceBackdrop local />
+      <div className="absolute inset-0 [mask-image:linear-gradient(to_bottom,#000_70%,transparent)]" aria-hidden>
         <PlasmaFallback className={cx("transition-opacity duration-1000", live && "opacity-0")} />
         {mode === "3d" && (
           <div className={cx("absolute inset-0 transition-opacity duration-1000 ease-out-soft", live ? "opacity-100" : "opacity-0")}>
@@ -126,7 +128,6 @@ export function HeroStage({ footer }: { footer?: ReactNode }) {
           </div>
         )}
       </div>
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-48 bg-gradient-to-t from-bg/90 to-transparent" />
       <Caption className="top-[12%] right-[30%]" />
       <Caption className="top-[47%] left-8" />
       <Caption className="top-[36%] right-[5%]" />
@@ -162,7 +163,7 @@ export function HeroStage({ footer }: { footer?: ReactNode }) {
             />
           </div>
           <div className="pointer-events-auto relative isolate lg:col-start-2">
-            <div className="pointer-events-none absolute -inset-x-16 -inset-y-12 -z-10 hidden bg-[radial-gradient(closest-side,rgba(11,10,9,0.72),transparent)] lg:block" aria-hidden />
+            <div className="pointer-events-none absolute -inset-x-20 -inset-y-16 -z-10 bg-[radial-gradient(closest-side,rgba(8,7,6,0.88),rgba(8,7,6,0.6)_55%,transparent)]" aria-hidden />
             <p className="max-w-[30rem] text-[19px] leading-[1.35] font-medium tracking-[-0.01em] text-fg sm:text-[22px]">Blockrise turns a Bitcoin Rune into a live market on Robinhood Chain. It starts with a name.</p>
             <form
               onSubmit={(e) => {

@@ -8,7 +8,23 @@ import { VERT } from "./shaders";
  * runs only while on screen, follows the pointer, and holds one still frame for reduced motion.
  * `className` should carry a CSS gradient: it shows before the first frame and wherever WebGL is missing.
  */
-export function ShaderCanvas({ frag, className, scale = 0.5, time0 = 8 }: { frag: string; className?: string; scale?: number; time0?: number }) {
+export function ShaderCanvas({
+  frag,
+  className,
+  scale = 0.5,
+  time0 = 8,
+  ratio,
+  fps,
+}: {
+  frag: string;
+  className?: string;
+  scale?: number;
+  time0?: number;
+  /** Absolute pixel ratio, overriding `scale` (crisp detail like stars wants 1 CSS px per pixel). */
+  ratio?: number;
+  /** Frame cap while nothing moves; a scroll always draws at once. */
+  fps?: number;
+}) {
   const host = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = host.current;
@@ -29,7 +45,7 @@ export function ShaderCanvas({ frag, className, scale = 0.5, time0 = 8 }: { frag
       el.appendChild(canvas);
       const scene = new THREE.Scene();
       const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
-      const u = { uTime: { value: time0 }, uRes: { value: new THREE.Vector2(1, 1) }, uMouse: { value: new THREE.Vector2() }, uBoost: { value: 0 } };
+      const u = { uTime: { value: time0 }, uRes: { value: new THREE.Vector2(1, 1) }, uMouse: { value: new THREE.Vector2() }, uBoost: { value: 0 }, uScroll: { value: window.scrollY } };
       const mat = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: frag, uniforms: u, depthTest: false, depthWrite: false });
       const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat);
       scene.add(quad);
@@ -37,7 +53,7 @@ export function ShaderCanvas({ frag, className, scale = 0.5, time0 = 8 }: { frag
       const resize = () => {
         const w = Math.max(1, el.clientWidth);
         const h = Math.max(1, el.clientHeight);
-        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2) * scale);
+        renderer.setPixelRatio(ratio ?? Math.min(window.devicePixelRatio, 2) * scale);
         renderer.setSize(w, h, false);
         u.uRes.value.set(w, h);
         if (calm) renderer.render(scene, camera);
@@ -61,16 +77,21 @@ export function ShaderCanvas({ frag, className, scale = 0.5, time0 = 8 }: { frag
 
       let raf = 0;
       let last = performance.now();
+      let drawn = 0;
       let shown = false;
       const tick = (now: number) => {
         raf = requestAnimationFrame(tick);
         const dt = Math.min(0.05, (now - last) / 1000);
         last = now;
         if (!visible || document.hidden) return;
+        u.uTime.value += dt;
+        const sy = window.scrollY;
+        if (fps && sy === u.uScroll.value && now - drawn < 1000 / fps && shown) return;
+        drawn = now;
+        u.uScroll.value = sy;
         m.x += (m.tx - m.x) * 0.05;
         m.y += (m.ty - m.y) * 0.05;
         m.boost += (m.hover - m.boost) * 0.04;
-        u.uTime.value += dt;
         u.uMouse.value.set(m.x, m.y);
         u.uBoost.value = m.boost;
         renderer.render(scene, camera);
@@ -99,6 +120,6 @@ export function ShaderCanvas({ frag, className, scale = 0.5, time0 = 8 }: { frag
       gone = true;
       stop();
     };
-  }, [frag, scale, time0]);
+  }, [frag, scale, time0, ratio, fps]);
   return <div ref={host} className={cx("pointer-events-none absolute inset-0 overflow-hidden", className)} aria-hidden />;
 }

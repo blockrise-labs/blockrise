@@ -1,9 +1,9 @@
 import * as THREE from "three";
-import { GLSL_COMMON } from "../fx/shaders";
 
 /**
- * The world behind the Rune block: a dark Bitcoin core veined with magma, a thin corona, three orbits with
- * satellites, a star field in depth and a dim nebula. Light lives only in veins, rims and points, so nothing glares.
+ * The hero's world: a giant ringed planet (Bitcoin) lit from the upper left, magma rifts glowing on its night side,
+ * an amber atmosphere, rings shadowed by the planet, a small lime moon (Robinhood Chain) and stars in depth.
+ * Shaders write display values straight to a transparent canvas, so the site's sky shows through everywhere else.
  */
 
 const NOISE3 = /* glsl */ `
@@ -13,10 +13,10 @@ const NOISE3 = /* glsl */ `
     return mix(mix(mix(h3(i), h3(i + vec3(1.0, 0.0, 0.0)), f.x), mix(h3(i + vec3(0.0, 1.0, 0.0)), h3(i + vec3(1.0, 1.0, 0.0)), f.x), f.y),
                mix(mix(h3(i + vec3(0.0, 0.0, 1.0)), h3(i + vec3(1.0, 0.0, 1.0)), f.x), mix(h3(i + vec3(0.0, 1.0, 1.0)), h3(i + vec3(1.0, 1.0, 1.0)), f.x), f.y), f.z);
   }
-  float fbm3(vec3 p) { float v = 0.0, a = 0.5; for (int i = 0; i < 4; i++) { v += a * n3(p); p = p * 2.03 + 11.7; a *= 0.5; } return v; }
+  float fbm3(vec3 p) { float v = 0.0, a = 0.5; for (int i = 0; i < 5; i++) { v += a * n3(p); p = p * 2.03 + 11.7; a *= 0.5; } return v; }
   float ridge3(vec3 p) { float v = 0.0, a = 0.5; for (int i = 0; i < 4; i++) { float n = 1.0 - abs(n3(p) * 2.0 - 1.0); v += a * n * n; p = p * 2.07 + 5.3; a *= 0.5; } return v; }`;
 
-const CORE_VERT = /* glsl */ `
+const SPHERE_VERT = /* glsl */ `
   varying vec3 vObj; varying vec3 vN; varying vec3 vView;
   void main() {
     vObj = position;
@@ -26,55 +26,95 @@ const CORE_VERT = /* glsl */ `
     gl_Position = projectionMatrix * viewMatrix * wp;
   }`;
 
-/** Basalt plates drifting over magma; the cracks carry the heat, the limb carries the corona. */
-const CORE_FRAG = /* glsl */ `
-  uniform float uTime; uniform float uBoost;
+/** Rust deserts and basalt seas by day; magma rifts by night; amber scattering on the limb. */
+const PLANET_FRAG = /* glsl */ `
+  uniform float uTime; uniform float uBoost; uniform vec3 uSun;
   varying vec3 vObj; varying vec3 vN; varying vec3 vView;
   ${NOISE3}
   void main() {
     vec3 p = normalize(vObj);
-    float t = uTime * (0.045 + uBoost * 0.1);
-    vec3 w = vec3(fbm3(p * 1.5 + t), fbm3(p * 1.5 - t + 4.1), fbm3(p * 1.5 + 8.3 + t * 0.5));
-    float plates = fbm3(p * 2.4 + w * 1.3);
-    float cracks = pow(ridge3(p * 2.8 + w * 1.7 + vec3(0.0, t * 0.7, 0.0)), 6.0);
+    float w = fbm3(p * 1.8 + 2.0);
+    float h = (fbm3(p * 3.0 + w * 1.7) - 0.5) * 1.7 + 0.5;
+    float fine = fbm3(p * 15.0 + w * 3.0);
+    float bands = sin(p.y * 16.0 + w * 6.0) * 0.5 + 0.5;
+    vec3 basalt = vec3(0.085, 0.058, 0.045);
+    vec3 rust = vec3(0.42, 0.19, 0.08);
+    vec3 dune = vec3(0.7, 0.44, 0.24);
+    vec3 alb = mix(basalt, rust, smoothstep(0.38, 0.62, h));
+    alb = mix(alb, dune, smoothstep(0.55, 0.8, h + fine * 0.12) * (0.5 + bands * 0.5));
+    alb *= 0.76 + fine * 0.48;
+    float ndl = dot(vN, uSun);
+    vec3 col = alb * smoothstep(-0.06, 1.0, ndl) * 1.2;
+    float rifts = pow(ridge3(p * 4.2 + w * 2.2 + vec3(uTime * 0.004, 0.0, 0.0)), 8.0);
+    float night = smoothstep(0.1, -0.28, ndl);
+    col += vec3(1.0, 0.34, 0.04) * rifts * night * (0.9 + uBoost * 1.6);
     float fres = 1.0 - max(dot(vN, vView), 0.0);
-    vec3 basalt = mix(vec3(0.008, 0.006, 0.005), vec3(0.04, 0.022, 0.015), smoothstep(0.3, 0.8, plates));
-    vec3 magma = mix(vec3(0.7, 0.16, 0.01), vec3(1.0, 0.55, 0.18), smoothstep(0.35, 0.9, cracks));
-    vec3 col = basalt + magma * cracks * (1.15 + uBoost * 2.2);
-    col += vec3(0.95, 0.36, 0.05) * pow(fres, 5.0) * (0.42 + uBoost * 0.5);
-    col += vec3(0.5, 0.72, 0.1) * pow(fres, 4.0) * smoothstep(0.1, -0.9, vN.y) * 0.35;
+    col += vec3(1.0, 0.52, 0.2) * pow(fres, 3.0) * smoothstep(-0.35, 0.55, ndl) * 0.65;
+    col += vec3(0.55, 0.2, 0.05) * exp(-pow(ndl / 0.14, 2.0)) * 0.05;
     gl_FragColor = vec4(col, 1.0);
   }`;
 
-const HALO_VERT = /* glsl */ `
-  varying float vZ;
-  void main() { vZ = normalize(normalMatrix * normal).z; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
-
-/** Back faces of a slightly larger shell: brightest at the core's edge, gone at the shell's. */
-const HALO_FRAG = /* glsl */ `
-  uniform float uBoost; varying float vZ;
+const SHELL_VERT = /* glsl */ `
+  varying vec3 vNw; varying float vZ;
   void main() {
-    float g = pow(smoothstep(0.04, 0.5, -vZ), 3.2);
-    gl_FragColor = vec4(vec3(1.0, 0.38, 0.06) * g * (0.2 + uBoost * 0.5), 1.0);
+    vNw = normalize(mat3(modelMatrix) * normal);
+    vZ = normalize(normalMatrix * normal).z;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
   }`;
 
-const UV_VERT = /* glsl */ `
-  varying vec2 vUv;
-  void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
-
-/** Far dust: ember clouds with pockets of lime, never brighter than a dim room. */
-const NEBULA_FRAG = /* glsl */ `
-  ${GLSL_COMMON}
+/** Back faces of a thin shell: the atmosphere outside the limb, bright toward the sun, faint on the night side. */
+const ATMO_FRAG = /* glsl */ `
+  uniform vec3 uSun; uniform float uBoost; uniform vec3 uTint; uniform float uEdge;
+  varying vec3 vNw; varying float vZ;
   void main() {
-    vec2 p = (vUv - 0.5) * vec2(5.6, 3.2);
-    float t = uTime * 0.01;
-    vec2 q = vec2(fbm(p + t), fbm(p + vec2(5.2, 1.3) - t));
-    float f = fbm(p * 1.2 + q * 2.2);
-    vec3 ember = vec3(0.16, 0.032, 0.008) * pow(f, 3.0);
-    vec3 lime = vec3(0.07, 0.1, 0.012) * pow(fbm(p * 0.7 - q * 1.4 + 7.0), 3.5);
-    float lane = smoothstep(0.9, 0.0, abs(p.y + p.x * 0.28 - 0.2)); // a faint galactic band
-    float vign = smoothstep(2.6, 0.4, length(p * vec2(0.55, 0.9)));
-    gl_FragColor = vec4((ember * (0.6 + lane) + lime) * vign, 1.0);
+    float g = pow(smoothstep(0.0, uEdge, -vZ), 2.0);
+    float s = smoothstep(-0.25, 0.7, dot(vNw, uSun));
+    vec3 c = uTint * g * (0.05 + 0.75 * s) * (1.0 + uBoost * 0.5);
+    gl_FragColor = vec4(c, max(c.r, max(c.g, c.b)));
+  }`;
+
+const RING_VERT = /* glsl */ `
+  varying vec2 vL; varying vec3 vW;
+  void main() {
+    vL = position.xy;
+    vW = (modelMatrix * vec4(position, 1.0)).xyz;
+    gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0);
+  }`;
+
+/** Dust rings: fine bands, one dark gap, and the planet's shadow falling across them. */
+const RING_FRAG = /* glsl */ `
+  uniform vec3 uSun; uniform vec3 uC; uniform float uR;
+  varying vec2 vL; varying vec3 vW;
+  float h1(float x) { return fract(sin(x * 127.1) * 43758.5453); }
+  float n1(float x) { float i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f); return mix(h1(i), h1(i + 1.0), f); }
+  void main() {
+    float r = length(vL);
+    float k = (r - 1.3) / 0.52;
+    float bands = n1(r * 55.0) * 0.45 + n1(r * 160.0) * 0.3 + n1(r * 21.0) * 0.45;
+    float gap = exp(-pow((k - 0.64) / 0.018, 2.0));
+    float a = smoothstep(0.0, 0.08, k) * smoothstep(1.0, 0.82, k) * (0.1 + bands * 0.45) * (1.0 - gap * 0.92);
+    vec3 col = mix(vec3(0.36, 0.25, 0.17), vec3(0.8, 0.68, 0.52), n1(r * 34.0 + 3.0));
+    vec3 d = vW - uC;
+    float b = dot(d, uSun);
+    float shadow = (b < 0.0 && b * b - (dot(d, d) - uR * uR) > 0.0) ? 1.0 : 0.0;
+    gl_FragColor = vec4(col * (0.9 - shadow * 0.78), a * 0.55);
+  }`;
+
+/** A cratered grey-green moon with a lime rim. */
+const MOON_FRAG = /* glsl */ `
+  uniform vec3 uSun;
+  varying vec3 vObj; varying vec3 vN; varying vec3 vView;
+  ${NOISE3}
+  void main() {
+    vec3 p = normalize(vObj);
+    float c = fbm3(p * 4.0);
+    float cr = pow(ridge3(p * 7.0 + 3.0), 4.0);
+    vec3 alb = mix(vec3(0.26, 0.29, 0.21), vec3(0.56, 0.62, 0.42), c) * (0.9 - cr * 0.35);
+    float ndl = dot(vN, uSun);
+    vec3 col = alb * smoothstep(-0.02, 1.0, ndl) * 1.15;
+    float fres = 1.0 - max(dot(vN, vView), 0.0);
+    col += vec3(0.62, 0.86, 0.16) * pow(fres, 3.0) * smoothstep(-0.3, 0.6, ndl) * 0.55;
+    gl_FragColor = vec4(col, 1.0);
   }`;
 
 const STAR_VERT = /* glsl */ `
@@ -84,70 +124,44 @@ const STAR_VERT = /* glsl */ `
   void main() {
     vec4 mv = modelViewMatrix * vec4(position, 1.0);
     gl_Position = projectionMatrix * mv;
-    float tw = 0.5 + 0.5 * sin(uTime * (0.5 + aSeed * 1.7) + aSeed * 40.0);
-    vC = aColor * (0.35 + 0.65 * tw);
-    gl_PointSize = aSize * uPx * (34.0 / -mv.z);
+    float tw = 0.55 + 0.45 * sin(uTime * (0.5 + aSeed * 1.7) + aSeed * 40.0);
+    vC = aColor * tw;
+    gl_PointSize = aSize * uPx * (40.0 / -mv.z);
   }`;
 
 const STAR_FRAG = /* glsl */ `
   varying vec3 vC;
   void main() {
     float r = length(gl_PointCoord - 0.5);
-    float a = smoothstep(0.5, 0.0, r);
-    gl_FragColor = vec4(vC * a * a, 1.0);
+    vec3 c = vC * pow(smoothstep(0.5, 0.0, r), 2.0);
+    gl_FragColor = vec4(c, max(c.r, max(c.g, c.b)));
   }`;
 
-const ORBITS = [
-  { r: 1.18, tilt: 1.06, roll: 0.22, speed: 0.16, color: "#ff8a3d" },
-  { r: 1.5, tilt: 1.18, roll: -0.3, speed: -0.1, color: "#b8dc3a" },
-  { r: 1.9, tilt: 1.28, roll: 0.06, speed: 0.06, color: "#efe6d3" },
-] as const;
-
-const TRAIL = 0.9; // radians of fading trail behind each satellite
-
-/** A thin arc that brightens toward the satellite's end. */
-function trailGeometry(r: number, color: string, headAtEnd: boolean) {
-  const g = new THREE.RingGeometry(r - 0.005, r + 0.005, 96, 1, 0, TRAIL);
-  const p = g.attributes.position!;
-  const base = new THREE.Color(color);
-  const c = new Float32Array(p.count * 3);
-  for (let i = 0; i < p.count; i++) {
-    const a = Math.atan2(p.getY(i), p.getX(i));
-    const k = Math.pow(Math.min(1, Math.max(0, headAtEnd ? a / TRAIL : 1 - a / TRAIL)), 2);
-    c.set([base.r * k, base.g * k, base.b * k], i * 3);
-  }
-  g.setAttribute("color", new THREE.BufferAttribute(c, 3));
-  return g;
-}
-
-export const CORE_Z = -9;
-export const ORBIT_Z = -0.2;
+export const PLANET_Z = -40;
+export const MOON_Z = -70;
+const SUN = new THREE.Vector3(-0.62, 0.42, 0.66).normalize();
+const glow = { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, premultipliedAlpha: true } as const;
 
 export function createCosmos(narrow: boolean, pixelRatio: number) {
   const group = new THREE.Group();
-  const shared = { uTime: { value: 0 }, uBoost: { value: 0 }, uRes: { value: new THREE.Vector2(1, 1) }, uMouse: { value: new THREE.Vector2() }, uPx: { value: pixelRatio } };
+  const shared = { uTime: { value: 0 }, uBoost: { value: 0 }, uSun: { value: SUN }, uPx: { value: pixelRatio } };
 
-  const nebula = new THREE.Mesh(new THREE.PlaneGeometry(300, 170), new THREE.ShaderMaterial({ vertexShader: UV_VERT, fragmentShader: NEBULA_FRAG, uniforms: shared, depthWrite: false }));
-  nebula.position.z = -90;
-  nebula.renderOrder = -2;
-  group.add(nebula);
-
-  // Stars in depth: the camera's pointer drift turns the layers into parallax.
-  const N = narrow ? 700 : 1600;
+  // Stars in front of the site's sky: brighter, fewer, and they parallax with the camera.
+  const N = narrow ? 220 : 520;
   const pos = new Float32Array(N * 3);
   const size = new Float32Array(N);
   const seed = new Float32Array(N);
   const col = new Float32Array(N * 3);
-  const palette = [new THREE.Color("#f2ead9"), new THREE.Color("#ffb27a"), new THREE.Color("#c9e86a")];
+  const palette = [new THREE.Color("#f2ead9"), new THREE.Color("#ffb27a"), new THREE.Color("#c9e86a"), new THREE.Color("#c4d4ff")];
   for (let i = 0; i < N; i++) {
-    const z = -14 - Math.pow(Math.random(), 0.7) * 60;
+    const z = -16 - Math.pow(Math.random(), 0.6) * 70;
     const spread = (14 - z) * 0.62;
     pos.set([(Math.random() - 0.5) * spread * 2.2, (Math.random() - 0.5) * spread * 1.3, z], i * 3);
-    const big = Math.random() < 0.06;
-    size[i] = big ? 2.2 + Math.random() * 1.6 : 0.6 + Math.random() * 1.1;
+    size[i] = Math.random() < 0.08 ? 2.4 + Math.random() * 1.6 : 0.8 + Math.random() * 1.1;
     seed[i] = Math.random();
-    const c = palette[Math.random() < 0.72 ? 0 : Math.random() < 0.6 ? 1 : 2]!;
-    const b = big ? 1.1 : 0.45 + Math.random() * 0.4;
+    const r = Math.random();
+    const c = palette[r < 0.68 ? 0 : r < 0.86 ? 1 : r < 0.94 ? 3 : 2]!;
+    const b = 0.5 + Math.random() * 0.6;
     col.set([c.r * b, c.g * b, c.b * b], i * 3);
   }
   const sg = new THREE.BufferGeometry();
@@ -155,60 +169,61 @@ export function createCosmos(narrow: boolean, pixelRatio: number) {
   sg.setAttribute("aSize", new THREE.BufferAttribute(size, 1));
   sg.setAttribute("aSeed", new THREE.BufferAttribute(seed, 1));
   sg.setAttribute("aColor", new THREE.BufferAttribute(col, 3));
-  const stars = new THREE.Points(sg, new THREE.ShaderMaterial({ vertexShader: STAR_VERT, fragmentShader: STAR_FRAG, uniforms: shared, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
-  stars.renderOrder = -1;
+  const stars = new THREE.Points(sg, new THREE.ShaderMaterial({ vertexShader: STAR_VERT, fragmentShader: STAR_FRAG, uniforms: shared, ...glow }));
+  stars.renderOrder = -2;
   group.add(stars);
 
-  const core = new THREE.Mesh(new THREE.SphereGeometry(1, narrow ? 72 : 128, narrow ? 48 : 96), new THREE.ShaderMaterial({ vertexShader: CORE_VERT, fragmentShader: CORE_FRAG, uniforms: shared }));
-  const halo = new THREE.Mesh(new THREE.SphereGeometry(1.18, 64, 48), new THREE.ShaderMaterial({ vertexShader: HALO_VERT, fragmentShader: HALO_FRAG, uniforms: shared, side: THREE.BackSide, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
-  const coreGroup = new THREE.Group();
-  coreGroup.add(core, halo);
-  coreGroup.rotation.z = 0.35;
-  group.add(coreGroup);
+  // The planet, its atmosphere and its rings share one frame; axis and rings tilt together.
+  const planetFrame = new THREE.Group();
+  const segs = narrow ? [96, 64] : [160, 112];
+  const planet = new THREE.Mesh(new THREE.SphereGeometry(1, segs[0], segs[1]), new THREE.ShaderMaterial({ vertexShader: SPHERE_VERT, fragmentShader: PLANET_FRAG, uniforms: shared }));
+  planet.rotation.z = -0.3;
+  const atmo = new THREE.Mesh(
+    new THREE.SphereGeometry(1.06, 96, 64),
+    new THREE.ShaderMaterial({ vertexShader: SHELL_VERT, fragmentShader: ATMO_FRAG, uniforms: { ...shared, uTint: { value: new THREE.Color(1, 0.46, 0.14) }, uEdge: { value: 0.33 } }, side: THREE.BackSide, ...glow }),
+  );
+  const ringU = { uSun: shared.uSun, uC: { value: new THREE.Vector3() }, uR: { value: 1 } };
+  const rings = new THREE.Mesh(
+    new THREE.RingGeometry(1.3, 1.82, narrow ? 160 : 256, 1),
+    new THREE.ShaderMaterial({ vertexShader: RING_VERT, fragmentShader: RING_FRAG, uniforms: ringU, transparent: true, depthWrite: false, side: THREE.DoubleSide }),
+  );
+  rings.rotation.order = "ZYX";
+  rings.rotation.set(-1.32, 0, -0.3); // near side passes low across the planet, seen from just above the plane
+  planetFrame.add(planet, atmo, rings);
+  group.add(planetFrame);
 
-  // Orbits around the block: hairline rings with one satellite each; they pass in front of and behind it.
-  const circle = new THREE.BufferGeometry().setFromPoints(Array.from({ length: 257 }, (_, i) => new THREE.Vector3(Math.cos((i / 256) * Math.PI * 2), Math.sin((i / 256) * Math.PI * 2), 0)));
-  const orbitRoot = new THREE.Group();
-  const orbits = ORBITS.map((o) => {
-    const g = new THREE.Group();
-    g.rotation.set(o.tilt, 0, o.roll);
-    const line = new THREE.Line(circle, new THREE.LineBasicMaterial({ color: "#efe6d3", transparent: true, opacity: 0.16, depthWrite: false }));
-    line.scale.setScalar(o.r);
-    const sat = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), new THREE.MeshBasicMaterial({ color: new THREE.Color(o.color).multiplyScalar(1.6) }));
-    const trail = new THREE.Mesh(trailGeometry(o.r, o.color, o.speed > 0), new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }));
-    g.add(line, sat, trail);
-    orbitRoot.add(g);
-    return { ...o, g, sat, trail, a: Math.random() * Math.PI * 2 };
-  });
-  group.add(orbitRoot);
+  const moon = new THREE.Group();
+  moon.add(
+    new THREE.Mesh(new THREE.SphereGeometry(1, 64, 48), new THREE.ShaderMaterial({ vertexShader: SPHERE_VERT, fragmentShader: MOON_FRAG, uniforms: shared })),
+    new THREE.Mesh(
+      new THREE.SphereGeometry(1.12, 48, 32),
+      new THREE.ShaderMaterial({ vertexShader: SHELL_VERT, fragmentShader: ATMO_FRAG, uniforms: { ...shared, uTint: { value: new THREE.Color(0.6, 0.85, 0.15) }, uEdge: { value: 0.45 } }, side: THREE.BackSide, ...glow }),
+    ),
+  );
+  group.add(moon);
 
-  let orbitY = 0;
-  let coreY = 0;
+  const moonBase = new THREE.Vector3();
+  let planetY = 0;
   return {
     group,
-    /** World-space layout from the scene: core centre and radius at CORE_Z, orbit centre and radius at ORBIT_Z. */
-    layout(c: { x: number; y: number; r: number }, o: { x: number; y: number; r: number }) {
-      coreGroup.position.set(c.x, c.y, CORE_Z);
-      coreY = c.y;
-      coreGroup.scale.setScalar(c.r);
-      orbitRoot.position.set(o.x, o.y, ORBIT_Z);
-      orbitRoot.scale.setScalar(o.r);
-      orbitY = o.y;
+    /** World-space centres and radii, computed by the scene from screen pixels at PLANET_Z and MOON_Z. */
+    layout(p: { x: number; y: number; r: number }, m: { x: number; y: number; r: number }) {
+      planetFrame.position.set(p.x, p.y, PLANET_Z);
+      planetFrame.scale.setScalar(p.r);
+      ringU.uC.value.set(p.x, p.y, PLANET_Z);
+      planetY = p.y;
+      ringU.uR.value = p.r;
+      moonBase.set(m.x, m.y, MOON_Z);
+      moon.scale.setScalar(m.r);
     },
-    update(t: number, dt: number, boost: number, px: number, py: number, lift: number) {
+    update(t: number, dt: number, boost: number, lift: number) {
       shared.uTime.value += dt * (1 + boost * 3);
       shared.uBoost.value = Math.min(1, boost);
-      coreGroup.rotation.y += dt * (0.035 + boost * 0.25);
-      orbitRoot.position.y = orbitY + lift;
-      coreGroup.position.y = coreY + lift * 0.5;
-      orbitRoot.rotation.set(py * 0.08, px * 0.14, 0);
-      for (const o of orbits) {
-        o.a += dt * o.speed * (1 + boost * 4);
-        o.sat.position.set(Math.cos(o.a) * o.r, Math.sin(o.a) * o.r, 0);
-        o.sat.scale.setScalar(0.022 + Math.sin(t * 2 + o.r) * 0.003);
-        o.trail.rotation.z = o.speed > 0 ? o.a - TRAIL : o.a;
-      }
-      stars.rotation.z = t * 0.004;
+      planet.rotation.y += dt * (0.008 + boost * 0.05);
+      planetFrame.position.y = ringU.uC.value.y = planetY + lift * 0.35;
+      moon.position.set(moonBase.x + Math.sin(t * 0.05) * moon.scale.x * 0.6, moonBase.y + lift * 0.2, MOON_Z);
+      moon.rotation.y = t * 0.02;
+      stars.rotation.z = t * 0.003;
     },
   };
 }

@@ -134,6 +134,20 @@ body::after {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .5 0 0 0 0 .5 0 0 0 0 .5 0 0 0 1.6 -.35'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)'/%3E%3C/svg%3E");
 }
 
+/* Space: a fixed sky behind every page at night; the hero carries its own copy for the day theme. */
+.space-fixed,
+.space-local {
+  display: none;
+}
+html[data-theme="dark"] .space-fixed,
+html[data-theme="light"] .space-local {
+  display: block;
+}
+html[data-theme="dark"] body,
+html[data-theme="dark"] .hero-space {
+  background-color: transparent;
+}
+
 ::selection {
   background: color-mix(in srgb, var(--btc) 40%, transparent);
 }

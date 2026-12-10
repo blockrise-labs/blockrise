@@ -110,3 +110,72 @@ export const EMBER = /* glsl */ `
     col += grain(gl_FragCoord.xy, uTime) * 0.05;
     gl_FragColor = vec4(max(col, 0.0), 1.0);
   }`;
+
+/**
+ * Deep sky behind every page: Milky Way band with dust lanes, dim emission nebulae, four star layers.
+ * Works in viewport pixels and scrolls with uScroll at different rates per layer, so the page drifts through space.
+ */
+export const SPACE = /* glsl */ `
+  ${GLSL_COMMON}
+  uniform float uScroll;
+  vec3 stars(vec2 px, float cell, float dens, float seed, float sizeK, bool spikes) {
+    vec2 gp = px / cell;
+    vec2 g = floor(gp);
+    vec2 f = fract(gp);
+    float h = hash(g + seed);
+    if (h > dens) return vec3(0.0);
+    vec2 o = vec2(hash(g + seed + 17.3), hash(g + seed + 41.9)) * (spikes ? 0.4 : 0.8) + (spikes ? 0.3 : 0.1);
+    vec2 dv = (f - o) * cell;
+    float d = length(dv);
+    float b = hash(g + seed + 5.7);
+    float sz = sizeK * (0.5 + b * b * 1.1);
+    float light = exp(-d * d / (sz * sz));
+    if (spikes && b > 0.55) {
+      vec2 a = abs(dv);
+      light += (exp(-a.y * 1.5) * exp(-a.x / (sz * 10.0)) + exp(-a.x * 1.5) * exp(-a.y / (sz * 10.0))) * 0.3;
+      light += exp(-d / (sz * 3.5)) * 0.12;
+    }
+    float tw = 0.72 + 0.28 * sin(uTime * (0.7 + b * 2.4) + h * 91.0);
+    float k = hash(g + seed + 9.1);
+    vec3 c = k < 0.56 ? vec3(1.0, 0.95, 0.88) : k < 0.8 ? vec3(1.0, 0.77, 0.52) : k < 0.94 ? vec3(0.76, 0.85, 1.0) : vec3(0.84, 1.0, 0.58);
+    return c * light * (0.22 + b * 1.05) * tw;
+  }
+  void main() {
+    vec2 px = vUv * uRes;
+    vec2 m = uMouse * vec2(10.0, 6.0);
+    vec2 sky = (px - vec2(0.0, uScroll * 0.035) - m * 0.3) / 900.0;
+    float t = uTime * 0.004;
+
+    // The band: a slow diagonal river of unresolved stars, warm at the core, cold at the edges.
+    vec2 dir = normalize(vec2(1.0, -0.36));
+    vec2 nrm = vec2(-dir.y, dir.x);
+    float along = dot(sky, dir);
+    float warp = fbm(sky * 1.5 + 4.0) - 0.5;
+    float across = dot(sky - vec2(0.9, 0.62), nrm) + warp * 0.2;
+    float width = 0.3 + 0.12 * fbm(vec2(along * 1.2, 2.0));
+    float band = exp(-pow(across / width, 2.0));
+    vec2 cq = vec2(fbm(sky * 2.0 + t), fbm(sky * 2.0 + 7.3 - t));
+    float clouds = fbm(sky * 3.2 + cq * 1.8);
+    float lanes = smoothstep(0.5, 0.74, fbm(vec2(along * 1.5, across * 5.5) + cq * 1.3)) * smoothstep(0.2, 0.85, band);
+    vec3 col = vec3(0.043, 0.039, 0.035);
+    vec3 core = mix(vec3(0.085, 0.072, 0.064), vec3(0.18, 0.14, 0.11), clouds);
+    vec3 edge = vec3(0.042, 0.05, 0.068);
+    col += mix(edge, core, smoothstep(0.25, 0.9, band)) * band * (0.3 + clouds * 0.75);
+    col = mix(col, vec3(0.032, 0.024, 0.02), lanes * 0.7);
+
+    // Emission clouds off the band: ember, with a breath of lime.
+    vec2 q = vec2(fbm(sky * 1.1 + t), fbm(sky * 1.1 + vec2(5.2, 1.3)));
+    col += vec3(0.3, 0.07, 0.015) * pow(fbm(sky * 1.4 + q * 2.4), 3.6) * 1.0;
+    col += vec3(0.05, 0.085, 0.014) * pow(fbm(sky * 0.9 - q + 9.0), 4.5) * 0.9;
+
+    // Stars: farther layers drift slower as the page scrolls.
+    col += stars(px - vec2(0.0, uScroll * 0.03) - m * 0.2, 7.0, 0.04 + band * 0.32, 1.0, 0.55, false) * (0.5 + band);
+    col += stars(px - vec2(0.0, uScroll * 0.06) - m * 0.4, 26.0, 0.3, 2.0, 0.65, false);
+    col += stars(px - vec2(0.0, uScroll * 0.11) - m * 0.7, 86.0, 0.42, 3.0, 0.85, false);
+    col += stars(px - vec2(0.0, uScroll * 0.18) - m * 1.0, 230.0, 0.38, 4.0, 1.05, true);
+
+    float vign = smoothstep(1.25, 0.35, length((vUv - 0.5) * vec2(1.2, 1.0)));
+    col = mix(vec3(0.03, 0.027, 0.024), col, 0.55 + vign * 0.45);
+    col += grain(gl_FragCoord.xy, uTime) * 0.025;
+    gl_FragColor = vec4(max(col, 0.0), 1.0);
+  }`;

@@ -94,7 +94,7 @@ export default async function Home() {
   return (
     <>
       {/* 01 Hero: the Rune block inside Bitcoin plasma */}
-      <section id="etch" data-theme="dark" className="relative -mt-16 overflow-hidden bg-bg pt-16 lg:-mt-[72px] lg:pt-[72px]">
+      <section id="etch" data-theme="dark" className="hero-space relative -mt-16 overflow-hidden bg-bg pt-16 lg:-mt-[72px] lg:pt-[72px]">
         <HeroStage
           footer={
             TOKEN_CA ? (
@@ -105,7 +105,6 @@ export default async function Home() {
             ) : undefined
           }
         />
-        <TabEdge at="bottom" side="left" run="min(30vw, 420px)" h={72} />
       </section>
 
       {/* 02 Live stats */}
