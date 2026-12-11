@@ -119,6 +119,8 @@ async function check(c) {
   for (let i = 0; i < 2; i++) {
     try {
       const r = await fetch(`${net.explorer}/api/v2/smart-contracts/${c.address}`, { signal: AbortSignal.timeout(20000) });
+      // Mainnet Blockscout API needs a key; it imports Sourcify matches, so read the same record from Sourcify.
+      if (r.status === 402 || r.status === 403) return await sourcify(c);
       if (r.status === 404) return { ...c, verified: false, reason: "no verified source" };
       const j = await r.json();
       return { ...c, verified: Boolean(j.is_verified), full: j.is_fully_verified !== false, compiler: j.compiler_version?.replace(/\+commit.*/, ""), contractName: j.name, at: j.verified_at?.slice(0, 10) };
@@ -128,6 +130,14 @@ async function check(c) {
   }
   return { ...c, verified: false, reason: "explorer did not answer" };
 }
+async function sourcify(c) {
+  const r = await fetch(`https://sourcify.dev/server/v2/contract/${CHAIN_ID}/${c.address}?fields=compilation`, { signal: AbortSignal.timeout(20000) });
+  if (!r.ok) return { ...c, verified: false, reason: "no verified source" };
+  const j = await r.json();
+  const ok = j.match === "match" || j.match === "exact_match";
+  return { ...c, verified: ok, full: j.match === "exact_match", compiler: j.compilation?.compilerVersion?.replace(/\+commit.*/, ""), contractName: j.compilation?.name, at: j.verifiedAt?.slice(0, 10), ...(ok ? {} : { reason: "no verified source" }) };
+}
+let CHAIN_ID = 0;
 const url = (c) => `${net.explorer}/address/${c.address}?tab=contract`;
 
 // ---------- scan with live spinners ----------
@@ -280,6 +290,7 @@ async function main() {
     write(`\n  ${o("◆")} ${s(`No ${net.label.toLowerCase()} deployment yet.`)} ${g("Contracts appear here right after the deploy.")}\n\n`);
     return;
   }
+  CHAIN_ID = data.chainId;
   const list = [...data.list, ...(await runeTokens())];
   list.chainId = data.chainId;
   write(`  ${g("network ")}  ${s(`${net.chain} · ${data.chainId}`)}\n  ${g("explorer")}  ${link(net.explorer, l(net.explorer.replace("https://", "")))}\n  ${g("scope   ")}  ${s(`${list.length} contracts · Blockrise core, Rune tokens, integrations`)}\n`);

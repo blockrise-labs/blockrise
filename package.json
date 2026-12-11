@@ -9,7 +9,8 @@
     "lint": "turbo run lint",
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
-    "testnet:verification": "node scripts/verification.mjs testnet"
+    "testnet:verification": "node scripts/verification.mjs testnet",
+    "mainnet:verification": "node scripts/verification.mjs mainnet"
   },
   "devDependencies": {
     "turbo": "^2.11.13",
