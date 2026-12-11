@@ -9,17 +9,18 @@ const INIT_CODE_HASH = ethers.keccak256(pairArtifact.bytecode.startsWith("0x") ?
 const TARGET = ethers.parseEther("1");
 const SUPPLY = 1_000_000n * 10n ** 8n; // 1M runes at divisibility 8
 const TXID = ethers.id("etch");
+const CREATOR_SHARE = 2_500n; // 25% of the 1% fee
 const far = async () => (await time.latest()) + 3600;
 
 async function deploy() {
-  const [admin, attester, alice, bob, treasury] = await ethers.getSigners();
+  const [admin, attester, alice, bob, treasury, creator] = await ethers.getSigners();
   const weth = (await (await ethers.getContractFactory("MockWETH")).deploy()) as unknown as MockWETH;
   const uniFactory = await new ethers.ContractFactory(factoryArtifact.abi, factoryArtifact.bytecode, admin).deploy(admin.address);
 
   const Curve = await ethers.getContractFactory("BlockriseCurve");
   const curve = (await upgrades.deployProxy(
     Curve,
-    [admin.address, await weth.getAddress(), await uniFactory.getAddress(), INIT_CODE_HASH, treasury.address, 100, TARGET],
+    [admin.address, await weth.getAddress(), await uniFactory.getAddress(), INIT_CODE_HASH, treasury.address, 100, CREATOR_SHARE, TARGET],
     { kind: "uups" },
   )) as unknown as BlockriseCurve;
 
@@ -34,7 +35,7 @@ async function deploy() {
   )) as unknown as BlockriseLaunchpad;
   await curve.setLaunchpad(await launchpad.getAddress());
 
-  return { admin, attester, alice, bob, treasury, weth, uniFactory, curve, beacon, launchpad };
+  return { admin, attester, alice, bob, treasury, creator, weth, uniFactory, curve, beacon, launchpad };
 }
 
 async function activated() {
@@ -46,6 +47,7 @@ async function activated() {
     divisibility: 8,
     supply: SUPPLY,
     etchTxid: TXID,
+    creator: ethers.ZeroAddress,
   });
   const tokenAddr = await f.launchpad.tokenOf(await f.launchpad.runeKey("163400:12"));
   const token = (await ethers.getContractAt("BlockriseRune", tokenAddr)) as unknown as BlockriseRune;
@@ -65,7 +67,7 @@ describe("Deployment & initialization", () => {
     ).to.be.revertedWithCustomError(launchpad, "InvalidInitialization");
     const impl = await ethers.getContractAt("BlockriseCurve", await upgrades.erc1967.getImplementationAddress(await curve.getAddress()));
     await expect(
-      impl.initialize(admin.address, admin.address, admin.address, ethers.ZeroHash, admin.address, 0, 1),
+      impl.initialize(admin.address, admin.address, admin.address, ethers.ZeroHash, admin.address, 0, 0, 1),
     ).to.be.revertedWithCustomError(impl, "InvalidInitialization");
     const runeImpl = await ethers.getContractAt("BlockriseRune", await upgrades.beacon.getImplementationAddress(await beacon.getAddress()));
     await expect(runeImpl.initialize("a", "b", "c", "d", 0, admin.address, admin.address)).to.be.revertedWithCustomError(
@@ -98,7 +100,7 @@ describe("Activation & access control", () => {
 
   it("rejects duplicate rune, bad divisibility and unauthorized callers", async () => {
     const { launchpad, attester, alice } = await loadFixture(activated);
-    const base = { runeId: "163400:12", spacedRune: "X", ticker: "X", divisibility: 8, supply: 1n, etchTxid: TXID };
+    const base = { runeId: "163400:12", spacedRune: "X", ticker: "X", divisibility: 8, supply: 1n, etchTxid: TXID, creator: ethers.ZeroAddress };
     await expect(launchpad.connect(attester).activateRune(base)).to.be.revertedWithCustomError(launchpad, "RuneAlreadyActive");
     await expect(launchpad.connect(attester).activateRune({ ...base, runeId: "1:1", divisibility: 19 })).to.be.revertedWithCustomError(
       launchpad,
@@ -119,11 +121,12 @@ describe("Activation & access control", () => {
 
   it("admin-only curve params with fee cap", async () => {
     const { curve, alice, treasury } = await loadFixture(activated);
-    await expect(curve.connect(alice).setParams(treasury.address, 100, TARGET)).to.be.revertedWithCustomError(
+    await expect(curve.connect(alice).setParams(treasury.address, 100, CREATOR_SHARE, TARGET)).to.be.revertedWithCustomError(
       curve,
       "OwnableUnauthorizedAccount",
     );
-    await expect(curve.setParams(treasury.address, 201, TARGET)).to.be.revertedWithCustomError(curve, "FeeTooHigh");
+    await expect(curve.setParams(treasury.address, 201, CREATOR_SHARE, TARGET)).to.be.revertedWithCustomError(curve, "FeeTooHigh");
+    await expect(curve.setParams(treasury.address, 100, 10_001, TARGET)).to.be.revertedWithCustomError(curve, "FeeTooHigh");
   });
 });
 
@@ -310,6 +313,93 @@ describe("Upgrades", () => {
     await expect((launchpad as any).connect(alice).upgradeToAndCall(await impl.getAddress(), "0x")).to.be.revertedWithCustomError(
       launchpad,
       "AccessControlUnauthorizedAccount",
+    );
+  });
+});
+
+async function withCreator() {
+  const f = await deploy();
+  const name = "CREATOR•RUNE";
+  const predicted = await f.launchpad.predictToken(name);
+  return { ...f, name, predicted };
+}
+
+const activation = (name: string, creator: string, runeId = "200000:1") => ({
+  runeId,
+  spacedRune: name,
+  ticker: "CR",
+  divisibility: 8,
+  supply: SUPPLY,
+  etchTxid: TXID,
+  creator,
+});
+
+describe("Creator fees, dev buy and deterministic token address", () => {
+  it("deploys the token at the address predicted before the etching", async () => {
+    const { launchpad, attester, creator, name, predicted } = await loadFixture(withCreator);
+    expect(await ethers.provider.getCode(predicted)).to.equal("0x");
+    await launchpad.connect(attester).activateRune(activation(name, creator.address));
+    expect(await launchpad.tokenOf(await launchpad.runeKey("200000:1"))).to.equal(predicted);
+    const token = await ethers.getContractAt("BlockriseRune", predicted);
+    expect(await token.runeId()).to.equal("200000:1");
+    await expect(token.initialize("a", "b", "c", "d", 0, creator.address, creator.address)).to.be.revertedWithCustomError(
+      token,
+      "InvalidInitialization",
+    );
+  });
+
+  it("splits every trade fee between creator (claimable) and treasury", async () => {
+    const { launchpad, attester, curve, creator, alice, weth, treasury, name, predicted } = await loadFixture(withCreator);
+    await launchpad.connect(attester).activateRune(activation(name, creator.address));
+    const wethIn = ethers.parseEther("0.1");
+    await weth.connect(alice).deposit({ value: wethIn });
+    await weth.connect(alice).approve(await curve.getAddress(), wethIn);
+    const fee = wethIn / 100n;
+    const toCreator = (fee * CREATOR_SHARE) / 10_000n;
+    await expect(curve.connect(alice).buy(predicted, wethIn, 0, await far()))
+      .to.emit(curve, "CreatorFeeAccrued")
+      .withArgs(predicted, creator.address, toCreator);
+    expect(await weth.balanceOf(treasury.address)).to.equal(fee - toCreator);
+    expect(await curve.creatorFeesOwed(creator.address)).to.equal(toCreator);
+    await expect(curve.connect(creator).claimCreatorFees()).to.emit(curve, "CreatorFeesClaimed").withArgs(creator.address, toCreator);
+    expect(await weth.balanceOf(creator.address)).to.equal(toCreator);
+    await expect(curve.connect(creator).claimCreatorFees()).to.be.revertedWithCustomError(curve, "NothingToClaim");
+  });
+
+  it("runs the creator's escrowed dev buy atomically as the first trade, capped", async () => {
+    const { launchpad, attester, curve, creator, alice, name, predicted } = await loadFixture(withCreator);
+    const cap = await curve.maxDevBuy();
+    expect(cap).to.equal(TARGET / 10n);
+    await expect(launchpad.connect(creator).fundDevBuy(name, { value: cap + 1n })).to.be.revertedWithCustomError(launchpad, "BadAmount");
+    await launchpad.connect(creator).fundDevBuy(name, { value: cap });
+    // another account's escrow for the same name is never spent on the creator's behalf
+    await launchpad.connect(alice).fundDevBuy(name, { value: 1000n });
+
+    const tx = launchpad.connect(attester).activateRune(activation(name, creator.address));
+    await expect(tx).to.emit(curve, "Trade");
+    await expect(tx).to.emit(launchpad, "RuneActivated");
+    const token = await ethers.getContractAt("BlockriseRune", predicted);
+    expect(await token.balanceOf(creator.address)).to.be.gt(0);
+    expect(await launchpad.devBuyEscrow(await launchpad.nameKey(name), creator.address)).to.equal(0);
+    expect((await curve.markets(predicted)).realWeth).to.equal(cap - cap / 100n);
+
+    await expect(launchpad.connect(creator).fundDevBuy(name, { value: 1n })).to.be.revertedWithCustomError(launchpad, "NameActive");
+    await expect(launchpad.connect(alice).withdrawDevBuy(name)).to.emit(launchpad, "DevBuyWithdrawn");
+    await expect(launchpad.connect(alice).withdrawDevBuy(name)).to.be.revertedWithCustomError(launchpad, "NothingToWithdraw");
+  });
+
+  it("keeps escrow above a lowered cap withdrawable and only the launchpad can dev-buy", async () => {
+    const { launchpad, attester, curve, admin, creator, treasury, name } = await loadFixture(withCreator);
+    const cap = await curve.maxDevBuy();
+    await launchpad.connect(creator).fundDevBuy(name, { value: cap });
+    await curve.connect(admin).setParams(treasury.address, 100, CREATOR_SHARE, TARGET / 2n);
+    await launchpad.connect(attester).activateRune(activation(name, creator.address));
+    const nk = await launchpad.nameKey(name);
+    expect(await launchpad.devBuyEscrow(nk, creator.address)).to.equal(cap - cap / 2n);
+    await launchpad.connect(creator).withdrawDevBuy(name);
+    await expect(curve.connect(creator).devBuy(await launchpad.predictToken(name), creator.address, { value: 1n })).to.be.revertedWithCustomError(
+      curve,
+      "NotLaunchpad",
     );
   });
 });

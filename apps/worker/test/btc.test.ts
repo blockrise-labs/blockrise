@@ -3,7 +3,7 @@ import { schnorr, secp256k1 } from "@noble/curves/secp256k1.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import { p2wpkh, SigHash, Transaction } from "@scure/btc-signer";
 import { encodeRunestone as refEncode } from "@magiceden-oss/runestone-lib";
-import { btcNetwork, commitPayment, deriveChildPub, parseSpacedRune, runeCommitment } from "@blockrise/shared";
+import { btcNetwork, commitAmountFor, commitPayment, deriveChildPub, inscriptionBody, parseSpacedRune, runeCommitment } from "@blockrise/shared";
 import { childPriv, custodyFromKey } from "../src/btc/keys";
 import { buildCommitRefund, buildRelease, buildReveal } from "../src/btc/tx";
 
@@ -40,6 +40,26 @@ describe("etching reveal", () => {
     expect(r.vsize).toBeLessThan(230);
   });
 
+  it("carries an ord envelope with the rune commitment and the launch record", () => {
+    const body = inscriptionBody({ rune: "BLOCK•RISE•TEST", ticker: "BRT", token: "0x" + "AB".repeat(20), description: "Test launch", website: "https://blockrise.tech" });
+    const withBody = commitPayment("testnet4", custody.masterPubHex, 1, rune, body);
+    expect(withBody.address).not.toBe(pay.address);
+    const commitValue = commitAmountFor(2, body.length);
+    const r = buildReveal({ net: "testnet4", masterPubHex: custody.masterPubHex, seq: 1, etching, commit: { txid, vout: 0, value: commitValue }, childPriv: priv, custodyAddress: custodyAddr, feeSats: 0, inscription: body });
+    const tx = Transaction.fromRaw(Buffer.from(r.hex, "hex"), { allowUnknownOutputs: true });
+    const leaf = Buffer.from(tx.getInput(0).finalScriptWitness![1]!);
+    expect(leaf.includes(Buffer.from("ord"))).toBe(true);
+    expect(leaf.includes(Buffer.from(runeCommitment(rune)))).toBe(true);
+    expect(leaf.includes(Buffer.from(body))).toBe(true);
+    // ord tags as single-byte pushes: content type (1) and rune commitment (13)
+    expect(leaf.includes(Buffer.from([0x01, 0x01]))).toBe(true);
+    expect(leaf.includes(Buffer.from([0x01, 0x0d]))).toBe(true);
+    const msg = tx.preimageWitnessV1(0, [withBody.script], SigHash.DEFAULT, [BigInt(commitValue)], -1, leaf, 0xc0);
+    expect(schnorr.verify(tx.getInput(0).finalScriptWitness![0]!, msg, leaf.subarray(1, 33))).toBe(true);
+    // the commit amount covers dust plus the real reveal size at the quoted rate
+    expect(commitValue).toBeGreaterThanOrEqual(546 + r.vsize * 2);
+  });
+
   it("refuses an underfunded commit and refunds via key path", () => {
     expect(() => buildReveal({ net: "testnet4", masterPubHex: custody.masterPubHex, seq: 1, etching, commit: { txid, vout: 0, value: 700 }, childPriv: priv, custodyAddress: custodyAddr, feeSats: 300 })).toThrow();
     const refund = buildCommitRefund({ net: "testnet4", masterPubHex: custody.masterPubHex, seq: 1, rune, commit: { txid, vout: 0, value: 5000 }, childPriv: priv, to: custodyAddr, feeRate: 2 });
@@ -48,7 +68,7 @@ describe("etching reveal", () => {
 });
 
 describe("release", () => {
-  it("sends the edict to output 0 and returns change to custody with pointer 2", () => {
+  it("keeps change (and any inscription sat) in custody at output 0 and sends the edict to output 1", () => {
     const script = p2wpkh(custody.masterPub, btcNetwork("testnet4")).script;
     const user = p2wpkh(deriveChildPub(custody.masterPubHex, "x"), btcNetwork("testnet4")).address!;
     const r = buildRelease({
@@ -61,10 +81,11 @@ describe("release", () => {
     });
     const tx = Transaction.fromRaw(Buffer.from(r.hex, "hex"), { allowUnknownOutputs: true });
     expect(tx.outputsLength).toBe(3);
-    expect(tx.getOutput(0).amount).toBe(546n);
-    const ref = refEncode({ edicts: [{ id: { block: 163400n, tx: 5 }, amount: 100n, output: 0 }], pointer: 2 });
-    expect(bytesToHex(tx.getOutput(1).script!)).toBe(ref.encodedRunestone.toString("hex"));
-    const fee = 10_546n - 546n - tx.getOutput(2).amount!;
+    expect(bytesToHex(tx.getOutput(0).script!)).toBe(bytesToHex(script));
+    expect(tx.getOutput(1).amount).toBe(546n);
+    const ref = refEncode({ edicts: [{ id: { block: 163400n, tx: 5 }, amount: 100n, output: 1 }], pointer: 0 });
+    expect(bytesToHex(tx.getOutput(2).script!)).toBe(ref.encodedRunestone.toString("hex"));
+    const fee = 10_546n - 546n - tx.getOutput(0).amount!;
     expect(fee).toBeGreaterThanOrEqual(BigInt(r.vsize * 2));
   });
 });

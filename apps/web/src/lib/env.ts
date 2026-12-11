@@ -10,6 +10,8 @@ const schema = z.object({
   UNISAT_API: z.string().url(),
   UNISAT_API_KEY: z.string().optional(),
   COMMIT_TTL_HOURS: z.coerce.number().int().positive().default(24),
+  /** Uploaded launch logos; must live outside the release folder so deploys keep them. */
+  MEDIA_DIR: z.string().default("./media"),
 });
 
 let cached: z.infer<typeof schema> | null = null;

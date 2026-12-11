@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
-import { commitAmountFor, commitPayment, isValidBtcAddress, validateRuneName } from "@blockrise/shared";
+import { commitAmountFor, commitPayment, inscriptionBody, isValidBtcAddress, validateRuneName } from "@blockrise/shared";
+import { rpcClient } from "@/lib/chain-status";
+import { LAUNCHPAD, blockriseLaunchpadAbi } from "@/lib/contracts";
 import { btcTipStrict, feeRate, runeTaken } from "@/lib/btc-server";
 import { db, plain } from "@/lib/db";
 import { env } from "@/lib/env";
@@ -22,17 +24,23 @@ export async function POST(req: Request) {
     if (await runeTaken(v.rune)) return NextResponse.json({ error: "Already etched on Bitcoin", field: "name" }, { status: 409 });
     const busy = await db().launch.findFirst({ where: { rune: v.rune, status: { in: ["AWAITING_FUNDS", "COMMIT_CONFIRMING", "REVEAL_BROADCAST", "VERIFYING_RESERVE", "ACTIVATING", "LIVE"] } } });
     if (busy) return NextResponse.json({ error: "Another Blockrise launch is already etching this name", field: "name" }, { status: 409 });
+    if (!LAUNCHPAD) return NextResponse.json({ error: "Launches open once contracts are live on this network" }, { status: 503 });
+    // CREATE2 fixes the ERC-20 address before the etching, so the Bitcoin inscription can name it.
+    const token = await rpcClient().readContract({ address: LAUNCHPAD, abi: blockriseLaunchpadAbi, functionName: "predictToken", args: [v.spaced] });
+    const body = inscriptionBody({ rune: v.spaced, ticker: v.ticker, token, description: v.description, website: v.website });
+    const inscription = new TextDecoder().decode(body);
     const launch = await db().$transaction(async (tx) => {
       const created = await tx.launch.create({
         data: {
           rune: v.rune, spacedRune: v.spaced, spacers: v.spacers, ticker: v.ticker, symbol: v.symbol, divisibility: v.divisibility,
           supply: v.supplyBase.toString(), creatorEvm: v.creatorEvm.toLowerCase(), refundBtcAddress: v.refundBtcAddress,
-          commitAddress: `pending:${crypto.randomUUID()}`, commitAmountSats: BigInt(commitAmountFor(rate)), feeRate: rate,
+          description: v.description, website: v.website, xUrl: v.xUrl, logo: v.logo, predictedToken: token.toLowerCase(), inscription,
+          commitAddress: `pending:${crypto.randomUUID()}`, commitAmountSats: BigInt(commitAmountFor(rate, body.length)), feeRate: rate,
           expiresAt: new Date(Date.now() + env().COMMIT_TTL_HOURS * 3_600_000),
           events: { create: { status: "AWAITING_FUNDS", note: "Launch created. Waiting for the commit payment." } },
         },
       });
-      const address = commitPayment(NET.btcNetwork, env().CUSTODY_PUBKEY, created.seq, v.rune).address!;
+      const address = commitPayment(NET.btcNetwork, env().CUSTODY_PUBKEY, created.seq, v.rune, body).address!;
       return tx.launch.update({ where: { id: created.id }, data: { commitAddress: address } });
     });
     return NextResponse.json({ id: launch.id, commitAddress: launch.commitAddress, commitSats: Number(launch.commitAmountSats) }, { status: 201 });

@@ -3,5 +3,7 @@ pragma solidity 0.8.28;
 
 interface IBlockriseCurve {
     function poolFor(address token) external view returns (address);
-    function createMarket(address token, uint256 supply) external;
+    function maxDevBuy() external view returns (uint256);
+    function createMarket(address token, uint256 supply, address creator) external;
+    function devBuy(address token, address to) external payable returns (uint256 tokensOut);
 }

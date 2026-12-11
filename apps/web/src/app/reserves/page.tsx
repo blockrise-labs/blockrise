@@ -8,7 +8,7 @@ import { PageHead, Shell } from "@/components/page-head";
 import { ReserveRule } from "@/components/reserve-rule";
 import { AddressChip } from "@/components/ui/address";
 import { ButtonLink, Meta, Panel, cx } from "@/components/ui/primitives";
-import { attestations, latestReserveChecks, listMarkets } from "@/lib/data";
+import { attestations, latestReserveChecks, listMarkets, protocolEvents } from "@/lib/data";
 import { env } from "@/lib/env";
 import { fmtTokens, timeAgo, toBig } from "@/lib/format";
 import { DEPLOYMENT, NET } from "@/lib/network";
@@ -19,7 +19,7 @@ export const dynamic = "force-dynamic";
 type Utxo = { address: string; txid: string; vout: number; amount: string };
 
 export default async function ReservesPage() {
-  const [markets, checks, atts] = await Promise.all([listMarkets(), latestReserveChecks(), attestations(undefined, 20)]);
+  const [markets, checks, atts, history] = await Promise.all([listMarkets(), latestReserveChecks(), attestations(undefined, 20), protocolEvents(60).catch(() => [])]);
   const custody = custodyAddress(NET.btcNetwork, env().CUSTODY_PUBKEY);
   const gaps = checks.filter((c) => !c.ok);
   const lastCheck = checks.map((c) => new Date(c.checkedAt).getTime()).sort().at(-1);
@@ -148,22 +148,23 @@ export default async function ReservesPage() {
       <Panel id="custody" ticks className="mt-12 grid gap-6 p-6 sm:p-8 lg:grid-cols-[auto_1fr_1fr]">
         <KeyRound className="size-5 text-fg-2" strokeWidth={1.5} />
         <div>
-          <p className="text-lg text-fg">Custody and signing</p>
+          <p className="text-lg text-fg">Two keys, split by power</p>
           <p className="mt-3 text-sm leading-6 text-fg-2">
-            A single Blockrise key controls the Bitcoin custody addresses and holds the attester role on BlockriseLaunchpad. Deposit addresses are derived from it publicly, so anyone can recompute that a deposit address belongs to custody.
+            The operator key runs the day-to-day: it controls the Bitcoin custody addresses, signs etching reveals and releases, and holds the attester role on BlockriseLaunchpad. Deposit addresses derive from it publicly, so anyone can recompute that a deposit address belongs to custody.
           </p>
           <p className="mt-3 text-sm leading-6 text-fg-2">
-            That key signs etching reveals, release transactions and reserve attestations. It cannot mint above the attested reserve and cannot mint the same Bitcoin output twice. Both rules are enforced in the contract.
+            The Blockrise Safe holds everything that changes the rules: contract upgrades, pause, fee parameters and the protocol fee stream. The operator key can never mint above the attested reserve or mint the same Bitcoin output twice; the contract enforces both.
           </p>
         </div>
         <dl className="grid content-start gap-3 font-mono text-xs">
           {[
-            ["Model", "Single-key custody"],
+            ["Admin", "Blockrise Safe · upgrades, pause, params"],
+            ["Operator", "Attester + Bitcoin custody signer"],
             ["Bitcoin side", "P2WPKH custody + derived deposit addresses"],
             ["Chain side", "ATTESTER_ROLE on BlockriseLaunchpad"],
             ["Mint guard", "supply ≤ attested reserve, per token"],
             ["Replay guard", "One mint per Bitcoin txid:vout"],
-            ["Next step", "Multi-signer custody (roadmap)"],
+            ["Upgrades", "UUPS proxies + Rune beacon, owned by the Safe"],
           ].map(([k, v]) => (
             <div key={k} className="flex justify-between gap-4 border-b border-line pb-2">
               <dt className="text-fg-3">{k}</dt>
@@ -178,6 +179,7 @@ export default async function ReservesPage() {
           )}
         </dl>
       </Panel>
+      {history.length > 0 && <ProtocolHistory events={history} />}
     </Shell>
   );
 }
@@ -191,3 +193,62 @@ function Cell({ k, v, sub }: { k: string; v: string; sub?: string }) {
     </div>
   );
 }
+
+type PEvent = Awaited<ReturnType<typeof protocolEvents>>[number];
+
+/** Upgrade, ownership, role and parameter changes on the Blockrise proxies and beacon, read from indexed events. */
+function ProtocolHistory({ events }: { events: PEvent[] }) {
+  const d = DEPLOYMENT!;
+  const safe = d.safe?.toLowerCase();
+  const names: Record<string, string> = {
+    [d.contracts.BlockriseLaunchpad.proxy.toLowerCase()]: "BlockriseLaunchpad",
+    [d.contracts.BlockriseCurve.proxy.toLowerCase()]: "BlockriseCurve",
+    [d.contracts.BlockriseRune.beacon.toLowerCase()]: "BlockriseRune beacon",
+  };
+  const attesters = new Set(events.filter((e) => e.name === "RoleGranted" && (e.args as Record<string, string>).role !== ROLE_ZERO).map((e) => (e.args as Record<string, string>).account));
+  const who = (a?: string) => (!a ? "" : a === safe ? "Blockrise Safe" : attesters.has(a) ? "operator key" : /^0x0{40}$/.test(a) ? "none" : `${a.slice(0, 6)}…${a.slice(-4)}`);
+  const current = new Map<string, string>();
+  for (const e of [...events].reverse()) if (e.name === "Upgraded") current.set(e.contract, (e.args as Record<string, string>).implementation ?? "");
+  const detail = (e: PEvent) => {
+    const a = e.args as Record<string, string>;
+    switch (e.name) {
+      case "Upgraded": return `implementation → ${(a.implementation ?? "").slice(0, 10)}…`;
+      case "OwnershipTransferStarted": return `handover to ${who(a.newOwner)} started`;
+      case "OwnershipTransferred": return `owner ${who(a.previousOwner)} → ${who(a.newOwner)}`;
+      case "RoleGranted": return `${a.role === ROLE_ZERO ? "admin" : "attester"} role → ${who(a.account)}`;
+      case "RoleRevoked": return `${a.role === ROLE_ZERO ? "admin" : "attester"} role revoked from ${who(a.account)}`;
+      case "Paused": return `paused by ${who(a.account)}`;
+      case "Unpaused": return `resumed by ${who(a.account)}`;
+      case "ParamsUpdated": return `fee ${Number(a.feeBps) / 100}% · creator ${Number(a.creatorShareBps) / 100}% of fee · target ${(Number(a.graduationTarget) / 1e18).toString()} WETH`;
+      case "Initialized": return `initialized v${a.version}`;
+      default: return e.name;
+    }
+  };
+  return (
+    <Panel className="mt-4 overflow-hidden">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-3">
+        <p className="text-[15px] text-fg">Protocol history</p>
+        <Meta>Upgrades, owners, roles and parameters · from chain events</Meta>
+      </div>
+      <div className="grid gap-px bg-line sm:grid-cols-3">
+        {Object.entries(names).map(([addr, name]) => (
+          <div key={addr} className="bg-surface px-5 py-4">
+            <Meta>{name}</Meta>
+            <div className="mt-2"><AddressChip value={addr} href={`${NET.explorer}/address/${addr}`} chars={4} /></div>
+            {current.get(addr) && <p className="mt-2 font-mono text-xs text-fg-3">impl <a className="text-fg-2 hover:underline" href={`${NET.explorer}/address/${current.get(addr)}`} target="_blank" rel="noreferrer">{current.get(addr)!.slice(0, 10)}…</a></p>}
+          </div>
+        ))}
+      </div>
+      <ul className="max-h-[420px] divide-y divide-line overflow-y-auto">
+        {events.map((e) => (
+          <li key={e.id} className="grid grid-cols-[150px_1fr_auto] items-center gap-3 px-5 py-2.5 font-mono text-xs max-sm:grid-cols-[1fr_auto]">
+            <span className="text-fg-3 max-sm:hidden">{names[e.contract] ?? e.contract.slice(0, 10)}</span>
+            <span className="min-w-0 truncate text-fg-2"><span className="text-fg">{e.name}</span> · {detail(e)}</span>
+            <a href={`${NET.explorer}/tx/${e.txHash}`} target="_blank" rel="noreferrer" className="text-fg-3 hover:text-fg">{timeAgo(e.timestamp)}</a>
+          </li>
+        ))}
+      </ul>
+    </Panel>
+  );
+}
+const ROLE_ZERO = "0x0000000000000000000000000000000000000000000000000000000000000000";

@@ -29,6 +29,9 @@ export type Deployment = {
   dexFactory: Addr;
   dexRouter: Addr;
   feeBps: number;
+  creatorShareBps: number;
+  /** Safe that owns upgrades, admin rights and protocol fees. */
+  safe: Addr;
   graduationTarget: string;
   contracts: {
     BlockriseLaunchpad: { proxy: Addr; implementation: Addr };

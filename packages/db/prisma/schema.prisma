@@ -59,6 +59,12 @@ model Launch {
   supply           Decimal       @db.Decimal(78, 0)
   creatorEvm       String
   refundBtcAddress String
+  description      String?
+  website          String?
+  xUrl             String?
+  logo             String?
+  predictedToken   String?
+  inscription      String?
   commitAddress    String        @unique
   commitAmountSats BigInt
   feeRate          Int
@@ -123,6 +129,9 @@ model Market {
   graduatedTx  String?
   graduatedAt  DateTime?
   lpLiquidity  Decimal?     @db.Decimal(78, 0)
+  creator      String?
+  devBuyWeth   Decimal      @default(0) @db.Decimal(78, 0)
+  creatorFees  Decimal      @default(0) @db.Decimal(78, 0)
   trades       Trade[]
 }
 
@@ -228,4 +237,17 @@ model Cursor {
   key       String   @id
   block     Int
   updatedAt DateTime @updatedAt
+}
+
+/// Admin and upgrade events of the Blockrise proxies and beacon (Upgraded, OwnershipTransferred, RoleGranted, Paused, ParamsUpdated...).
+model ProtocolEvent {
+  id          String   @id
+  contract    String
+  name        String
+  args        Json
+  txHash      String
+  blockNumber Int
+  timestamp   DateTime
+
+  @@index([name, blockNumber])
 }

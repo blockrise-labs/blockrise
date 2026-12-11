@@ -38,14 +38,36 @@ export function depositAddress(net: BtcNet, masterPubHex: string, seq: number): 
   return p2wpkh(deriveChildPub(masterPubHex, `deposit:${seq}`), btcNetwork(net)).address!;
 }
 
-/** Tapscript leaf carrying the rune name commitment: <xonly> CHECKSIG OP_0 OP_IF <commitment> OP_ENDIF. */
-export function commitLeaf(xonlyPub: Uint8Array, rune: string): Uint8Array {
-  return Script.encode([xonlyPub, "CHECKSIG", "OP_0", "IF", runeCommitment(rune), "ENDIF"]);
+export type LaunchMeta = { rune: string; ticker: string; token: string; description?: string | null; website?: string | null };
+
+/** Launch record inscribed with the etching: identity on Bitcoin, including the ERC-20 address fixed by CREATE2. */
+export function inscriptionBody(m: LaunchMeta): Uint8Array {
+  const body: Record<string, string> = { p: "blockrise", op: "launch", rune: m.rune, ticker: m.ticker, token: m.token.toLowerCase() };
+  if (m.description) body.desc = m.description;
+  if (m.website) body.web = m.website;
+  return utf8ToBytes(JSON.stringify(body));
 }
 
-export function commitPayment(net: BtcNet, masterPubHex: string, seq: number, rune: string) {
+/**
+ * Tapscript leaf carrying the rune name commitment: <xonly> CHECKSIG OP_0 OP_IF ... OP_ENDIF.
+ * With a body it is an ord envelope: "ord" 1 <content-type> 13 <rune commitment> 0 <body chunks>.
+ */
+export function commitLeaf(xonlyPub: Uint8Array, rune: string, body?: Uint8Array): Uint8Array {
+  if (!body?.length) return Script.encode([xonlyPub, "CHECKSIG", "OP_0", "IF", runeCommitment(rune), "ENDIF"]);
+  const chunks: Uint8Array[] = [];
+  for (let i = 0; i < body.length; i += 520) chunks.push(body.subarray(i, i + 520));
+  return Script.encode([
+    xonlyPub, "CHECKSIG", "OP_0", "IF",
+    utf8ToBytes("ord"), new Uint8Array([1]), utf8ToBytes("application/json"),
+    new Uint8Array([13]), runeCommitment(rune),
+    new Uint8Array(0), ...chunks,
+    "ENDIF",
+  ]);
+}
+
+export function commitPayment(net: BtcNet, masterPubHex: string, seq: number, rune: string, body?: Uint8Array) {
   const pub = xOnly(deriveChildPub(masterPubHex, `etch:${seq}`));
-  return p2tr(pub, { script: commitLeaf(pub, rune) }, btcNetwork(net), true);
+  return p2tr(pub, { script: commitLeaf(pub, rune, body) }, btcNetwork(net), true);
 }
 
 export function isValidBtcAddress(net: BtcNet, address: string): boolean {
@@ -60,4 +82,6 @@ export function isValidBtcAddress(net: BtcNet, address: string): boolean {
 /** Reveal tx size budget (1 script-path input, custody output, runestone) used to price the commit. */
 export const REVEAL_VBYTES = 230;
 export const DUST_SATS = 546;
-export const commitAmountFor = (feeRate: number) => DUST_SATS + REVEAL_VBYTES * feeRate + 400;
+/** Witness bytes cost a quarter vbyte; the envelope adds its body plus ~30 bytes of tags. */
+export const commitAmountFor = (feeRate: number, bodyBytes = 0) =>
+  DUST_SATS + (REVEAL_VBYTES + (bodyBytes ? Math.ceil((bodyBytes + 30) / 4) : 0)) * feeRate + 400;

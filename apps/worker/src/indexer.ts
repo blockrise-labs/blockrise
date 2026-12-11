@@ -1,25 +1,31 @@
 // Polls Blockrise contract events into Postgres; the app reads markets, trades and reserves only from here.
-import { parseEventLogs, type Log } from "viem";
+import { parseAbi, parseEventLogs, type Log } from "viem";
 import { blockriseCurveAbi, blockriseLaunchpadAbi, blockriseRuneAbi } from "@blockrise/shared";
-import type { PrismaClient } from "@blockrise/db";
+import type { Prisma, PrismaClient } from "@blockrise/db";
 import type { Chain } from "./chain";
 import { log } from "./log";
 
-const CURSOR = "evm:blockrise";
+const beaconAbi = parseAbi(["event Upgraded(address indexed implementation)", "event OwnershipTransferred(address indexed previousOwner, address indexed newOwner)"]);
+// Admin/upgrade events kept as a public audit trail (proof-of-reserves page).
+const PROTOCOL = new Set(["Upgraded", "OwnershipTransferStarted", "OwnershipTransferred", "RoleGranted", "RoleRevoked", "Paused", "Unpaused", "ParamsUpdated", "Initialized"]);
 const CHUNK = 5_000n;
 const lc = (a: string) => a.toLowerCase();
 const dec = (v: bigint) => v.toString();
 
 export async function indexOnce(db: PrismaClient, chain: Chain) {
   const head = (await chain.pub.getBlockNumber()) - 2n;
+  // One cursor per deployment, so a redeploy starts from its own start block.
+  const CURSOR = `evm:${lc(chain.launchpad.address)}`;
+  const beacon = chain.net.deployment!.contracts.BlockriseRune.beacon;
   const cursor = await db.cursor.findUnique({ where: { key: CURSOR } });
   let from = cursor ? BigInt(cursor.block) + 1n : BigInt(chain.net.deployment!.startBlock);
   if (from > head) return 0;
   let processed = 0;
   while (from <= head) {
     const to = from + CHUNK - 1n > head ? head : from + CHUNK - 1n;
-    const logs = await chain.pub.getLogs({ address: [chain.launchpad.address, chain.curve.address], fromBlock: from, toBlock: to });
+    const logs = await chain.pub.getLogs({ address: [chain.launchpad.address, chain.curve.address, beacon], fromBlock: from, toBlock: to });
     const parsed = [
+      ...parseEventLogs({ abi: beaconAbi, logs: logs.filter((l) => lc(l.address) === lc(beacon)) }),
       ...parseEventLogs({ abi: blockriseCurveAbi, logs: logs.filter((l) => lc(l.address) === lc(chain.curve.address)) }),
       ...parseEventLogs({ abi: blockriseLaunchpadAbi, logs: logs.filter((l) => lc(l.address) === lc(chain.launchpad.address)) }),
     ].sort((a, b) => (a.blockNumber === b.blockNumber ? a.logIndex - b.logIndex : a.blockNumber < b.blockNumber ? -1 : 1));
@@ -40,11 +46,22 @@ export async function indexOnce(db: PrismaClient, chain: Chain) {
   return processed;
 }
 
-type Ev = ReturnType<typeof parseEventLogs<typeof blockriseCurveAbi | typeof blockriseLaunchpadAbi>>[number];
+type Ev = ReturnType<typeof parseEventLogs<typeof blockriseCurveAbi | typeof blockriseLaunchpadAbi | typeof beaconAbi>>[number];
+
+const jsonArgs = (a: Record<string, unknown>) =>
+  Object.fromEntries(Object.entries(a).map(([k, v]) => [k, typeof v === "bigint" ? v.toString() : typeof v === "string" ? v.toLowerCase() : v]));
 
 async function handle(db: PrismaClient, chain: Chain, ev: Ev, at: Date) {
   const id = `${ev.transactionHash}:${ev.logIndex}`;
   const a = ev.args as Record<string, any>;
+  if (PROTOCOL.has(ev.eventName)) {
+    await db.protocolEvent.upsert({
+      where: { id },
+      create: { id, contract: lc(ev.address), name: ev.eventName, args: jsonArgs(a) as Prisma.InputJsonObject, txHash: ev.transactionHash, blockNumber: Number(ev.blockNumber), timestamp: at },
+      update: {},
+    });
+    return;
+  }
   switch (ev.eventName) {
     case "MarketCreated": {
       const token = lc(a.token);
@@ -63,7 +80,10 @@ async function handle(db: PrismaClient, chain: Chain, ev: Ev, at: Date) {
       break;
     }
     case "RuneActivated":
-      await db.market.update({ where: { token: lc(a.token) }, data: { etchTxid: (a.etchTxid as string).slice(2) } });
+      await db.market.update({
+        where: { token: lc(a.token) },
+        data: { etchTxid: (a.etchTxid as string).slice(2), creator: /^0x0{40}$/i.test(a.creator) ? null : lc(a.creator), devBuyWeth: dec(a.devBuy) },
+      });
       await db.launch.updateMany({ where: { runeId: a.runeId }, data: { tokenAddress: lc(a.token), activationTx: ev.transactionHash } });
       break;
     case "Trade": {
@@ -85,6 +105,9 @@ async function handle(db: PrismaClient, chain: Chain, ev: Ev, at: Date) {
       ]);
       break;
     }
+    case "CreatorFeeAccrued":
+      await db.market.update({ where: { token: lc(a.token) }, data: { creatorFees: { increment: dec(a.amount) } } });
+      break;
     case "TargetReached":
       await db.market.update({ where: { token: lc(a.token) }, data: { status: "GRADUATING" } });
       break;

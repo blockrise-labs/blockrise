@@ -2,7 +2,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { useAccount } from "wagmi";
-import { Check, CircleAlert, LoaderCircle } from "lucide-react";
+import { Check, CircleAlert, ImageUp, LoaderCircle } from "lucide-react";
 import { MAX_DIVISIBILITY } from "@blockrise/shared";
 import { WalletButton } from "../wallet-button";
 import { Button, Meta, cx } from "../ui/primitives";
@@ -15,12 +15,31 @@ const field = "h-11 w-full rounded-[10px] border border-line bg-bg px-3 text-[15
 export function LaunchForm({ initialName = "" }: { initialName?: string }) {
   const router = useRouter();
   const { address } = useAccount();
-  const [v, setV] = useState({ name: initialName, ticker: "", supply: "21000000", divisibility: "0", symbol: "", refundBtcAddress: "" });
+  const [v, setV] = useState({ name: initialName, ticker: "", supply: "21000000", divisibility: "0", symbol: "", refundBtcAddress: "", description: "", website: "", xUrl: "", logo: "" });
+  const [uploading, setUploading] = useState(false);
   const [check, setCheck] = useState<Check | null>(null);
   const [checking, setChecking] = useState(false);
   const [err, setErr] = useState<{ field?: string; text: string } | null>(null);
   const [sending, setSending] = useState(false);
-  const set = (k: keyof typeof v) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setV((s) => ({ ...s, [k]: e.target.value }));
+  const set = (k: keyof typeof v) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => setV((s) => ({ ...s, [k]: e.target.value }));
+
+  async function upload(file: File | undefined) {
+    if (!file) return;
+    setUploading(true);
+    setErr(null);
+    try {
+      const body = new FormData();
+      body.set("file", file);
+      const r = await fetch("/api/media", { method: "POST", body });
+      const j = (await r.json()) as { logo?: string; error?: string };
+      if (!r.ok || !j.logo) throw new Error(j.error ?? "Upload failed");
+      setV((s) => ({ ...s, logo: j.logo! }));
+    } catch (e) {
+      setErr({ field: "logo", text: (e as Error).message });
+    } finally {
+      setUploading(false);
+    }
+  }
 
   useEffect(() => {
     const name = v.name.trim();
@@ -124,6 +143,36 @@ export function LaunchForm({ initialName = "" }: { initialName?: string }) {
         <label htmlFor="refund" className="text-sm text-fg">Refund address · Bitcoin {NET.btcNetwork}</label>
         <input id="refund" value={v.refundBtcAddress} onChange={set("refundBtcAddress")} placeholder={NET.btcNetwork === "testnet4" ? "tb1q…" : "bc1q…"} spellCheck={false} className={cx(field, "mt-2 font-mono")} />
         <p className="mt-2 font-mono text-xs text-fg-3">If the commit never confirms, or the name is taken first, the payment comes back here</p>
+      </div>
+
+      <div className="grid gap-5 border-t border-line pt-5 sm:grid-cols-[96px_1fr]">
+        <label className="group relative grid aspect-square cursor-pointer place-items-center overflow-hidden rounded-xl border border-dashed border-line-2 bg-bg transition-colors hover:border-btc">
+          {v.logo ? (
+            <img src={`/api/media/${v.logo}`} alt="Logo preview" className="size-full object-cover" />
+          ) : uploading ? (
+            <LoaderCircle className="size-5 animate-spin text-fg-3" strokeWidth={1.5} />
+          ) : (
+            <ImageUp className="size-5 text-fg-3 transition-colors group-hover:text-btc-ink" strokeWidth={1.5} />
+          )}
+          <input type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" aria-label="Upload logo" onChange={(e) => void upload(e.target.files?.[0])} />
+        </label>
+        <div>
+          <label htmlFor="desc" className="text-sm text-fg">Story</label>
+          <textarea id="desc" value={v.description} onChange={set("description")} maxLength={280} rows={3} placeholder="What this Rune stands for, in one breath" className={cx(field, "mt-2 h-auto resize-none py-2.5")} />
+          <p className="mt-2 font-mono text-xs text-fg-3">{v.description.length}/280 · logo PNG, JPEG or WebP up to 2 MB</p>
+        </div>
+      </div>
+
+      <div className="grid gap-5 sm:grid-cols-2">
+        <div>
+          <label htmlFor="web" className="text-sm text-fg">Website</label>
+          <input id="web" value={v.website} onChange={set("website")} placeholder="https://" spellCheck={false} className={cx(field, "mt-2 font-mono")} />
+        </div>
+        <div>
+          <label htmlFor="x" className="text-sm text-fg">X profile</label>
+          <input id="x" value={v.xUrl} onChange={set("xUrl")} placeholder="https://x.com/yourrune" spellCheck={false} className={cx(field, "mt-2 font-mono")} />
+        </div>
+        <p className="font-mono text-xs leading-5 text-fg-3 sm:col-span-2">Name, ticker, story, website and the token&apos;s future address are inscribed on Bitcoin in the same reveal that etches the Rune.</p>
       </div>
 
       <div className="flex flex-col gap-4 border-t border-line pt-5 sm:flex-row sm:items-center sm:justify-between">

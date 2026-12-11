@@ -2,6 +2,8 @@ import { z } from "zod";
 import { MAX_DIVISIBILITY, parseSpacedRune } from "@blockrise/shared";
 
 const U128_MAX = (1n << 128n) - 1n;
+/** Optional text field: empty input counts as not given. */
+const opt = <T extends z.ZodTypeAny>(t: T) => z.preprocess((v) => (v === "" || v === null ? undefined : v), t.optional());
 
 export const launchInput = z
   .object({
@@ -12,6 +14,10 @@ export const launchInput = z
     symbol: z.string().trim().refine((s) => [...s].length === 1, "One character").default("¤"),
     creatorEvm: z.string().regex(/^0x[0-9a-fA-F]{40}$/, "EVM address"),
     refundBtcAddress: z.string().trim().min(14).max(90),
+    description: opt(z.string().trim().max(280, "Up to 280 characters")),
+    website: opt(z.string().trim().max(120).regex(/^https:\/\/[^\s/$.?#][^\s]*$/, "Website must start with https://")),
+    xUrl: opt(z.string().trim().regex(/^https:\/\/(x|twitter)\.com\/[A-Za-z0-9_]{1,15}\/?$/, "Use an x.com profile link")),
+    logo: opt(z.string().regex(/^[0-9a-f]{64}\.(png|jpg|webp)$/, "Upload the logo again")),
   })
   .transform((v, ctx) => {
     let parsed: ReturnType<typeof parseSpacedRune>;

@@ -16,8 +16,10 @@ const LINKS = [
   { href: "/markets", label: "Markets", note: "Every Rune curve, priced in WETH" },
   { href: "/launch", label: "Launch", note: "Name it, etch it on Bitcoin" },
   { href: "/reserves", label: "Reserves", note: "Custody counted against supply" },
+  { href: "/swap", label: "Swap", note: "Graduated Runes on Uniswap V2" },
   { href: "/bridge", label: "Bridge", note: "Runes in, Runes out" },
-  { href: "/docs", label: "Docs", note: "Contracts, curve math, custody" },
+  { href: "/account", label: "Account", note: "Positions, creator fees, history" },
+  { href: "/docs", label: "Docs", note: "Contracts, curve math, API" },
 ];
 
 export function Header() {

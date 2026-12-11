@@ -6,6 +6,7 @@ import {UUPSUpgradeable} from "@openzeppelin/contracts-upgradeable/proxy/utils/U
 import {AccessControlUpgradeable} from "@openzeppelin/contracts-upgradeable/access/AccessControlUpgradeable.sol";
 import {PausableUpgradeable} from "@openzeppelin/contracts-upgradeable/utils/PausableUpgradeable.sol";
 import {BeaconProxy} from "@openzeppelin/contracts/proxy/beacon/BeaconProxy.sol";
+import {Create2} from "@openzeppelin/contracts/utils/Create2.sol";
 import {BlockriseRune} from "./BlockriseRune.sol";
 import {IBlockriseCurve} from "./interfaces/IBlockriseCurve.sol";
 
@@ -36,6 +37,7 @@ contract BlockriseLaunchpad is Initializable, UUPSUpgradeable, AccessControlUpgr
         uint8 divisibility;
         uint256 supply;
         bytes32 etchTxid;
+        address creator;
     }
 
     error RuneAlreadyActive();
@@ -46,6 +48,9 @@ contract BlockriseLaunchpad is Initializable, UUPSUpgradeable, AccessControlUpgr
     error OutpointUsed();
     error ReserveExceeded();
     error BadReleaseStatus();
+    error NameActive();
+    error NothingToWithdraw();
+    error EthTransferFailed();
 
     address public runeBeacon;
     IBlockriseCurve public curve;
@@ -56,10 +61,23 @@ contract BlockriseLaunchpad is Initializable, UUPSUpgradeable, AccessControlUpgr
     uint256 public nextReleaseId;
     address[] public allTokens;
     mapping(address token => bool) public isRuneToken;
+    /// @notice ETH a creator set aside for the atomic first buy of a Rune name not yet active.
+    mapping(bytes32 nameKey => mapping(address creator => uint256 amount)) public devBuyEscrow;
 
     event RuneActivated(
-        address indexed token, string runeId, string spacedRune, string ticker, uint8 divisibility, uint256 supply, bytes32 etchTxid, address pool
+        address indexed token,
+        string runeId,
+        string spacedRune,
+        string ticker,
+        uint8 divisibility,
+        uint256 supply,
+        bytes32 etchTxid,
+        address pool,
+        address indexed creator,
+        uint256 devBuy
     );
+    event DevBuyFunded(bytes32 indexed nameKey, address indexed creator, string spacedRune, uint256 amount, uint256 escrow);
+    event DevBuyWithdrawn(bytes32 indexed nameKey, address indexed creator, uint256 amount);
     event ReserveAttested(address indexed token, uint256 reserve, uint256 supply, bytes32 btcRef);
     event BridgeMinted(address indexed token, address indexed to, uint256 runeAmount, uint256 tokenAmount, bytes32 btcTxid, uint32 vout);
     event ReleaseRequested(uint256 indexed id, address indexed token, address indexed user, uint256 tokenAmount, uint256 runeAmount, string btcAddress);
@@ -85,6 +103,15 @@ contract BlockriseLaunchpad is Initializable, UUPSUpgradeable, AccessControlUpgr
         return keccak256(bytes(runeId));
     }
 
+    function nameKey(string memory spacedRune) public pure returns (bytes32) {
+        return keccak256(bytes(spacedRune));
+    }
+
+    /// @notice Address the Rune's ERC-20 will have; fixed before the etching so it can be inscribed on Bitcoin.
+    function predictToken(string memory spacedRune) public view returns (address) {
+        return Create2.computeAddress(nameKey(spacedRune), keccak256(_proxyCode()), address(this));
+    }
+
     function tokenCount() external view returns (uint256) {
         return allTokens.length;
     }
@@ -96,14 +123,12 @@ contract BlockriseLaunchpad is Initializable, UUPSUpgradeable, AccessControlUpgr
         if (a.divisibility > 18) revert BadDivisibility();
         if (a.supply == 0) revert BadAmount();
 
-        bytes memory init = abi.encodeCall(
-            BlockriseRune.initialize,
-            (a.spacedRune, a.ticker, a.runeId, a.spacedRune, a.divisibility, address(this), address(curve))
-        );
-        token = address(new BeaconProxy(runeBeacon, init));
+        bytes32 nk = nameKey(a.spacedRune);
+        token = Create2.deploy(0, nk, _proxyCode());
         tokenOf[key] = token;
         isRuneToken[token] = true;
         allTokens.push(token);
+        BlockriseRune(token).initialize(a.spacedRune, a.ticker, a.runeId, a.spacedRune, a.divisibility, address(this), address(curve));
 
         address pool = curve.poolFor(token);
         BlockriseRune(token).setPool(pool);
@@ -111,10 +136,42 @@ contract BlockriseLaunchpad is Initializable, UUPSUpgradeable, AccessControlUpgr
         uint256 tokenSupply = a.supply * BlockriseRune(token).scale();
         reserveOf[token] = tokenSupply;
         BlockriseRune(token).mint(address(curve), tokenSupply);
-        curve.createMarket(token, tokenSupply);
+        curve.createMarket(token, tokenSupply, a.creator);
 
-        emit RuneActivated(token, a.runeId, a.spacedRune, a.ticker, a.divisibility, a.supply, a.etchTxid, pool);
+        // Creator's first buy runs before any public trade; anything above the cap stays withdrawable.
+        uint256 dev = devBuyEscrow[nk][a.creator];
+        if (dev > 0) {
+            uint256 cap = curve.maxDevBuy();
+            if (dev > cap) dev = cap;
+            devBuyEscrow[nk][a.creator] -= dev;
+            // slither-disable-next-line arbitrary-send-eth,unused-return
+            curve.devBuy{value: dev}(token, a.creator);
+        }
+
+        emit RuneActivated(token, a.runeId, a.spacedRune, a.ticker, a.divisibility, a.supply, a.etchTxid, pool, a.creator, dev);
         emit ReserveAttested(token, tokenSupply, tokenSupply, a.etchTxid);
+    }
+
+    /// @notice Escrow ETH for the creator's atomic first buy. Use the same spaced name as the launch.
+    function fundDevBuy(string calldata spacedRune) external payable whenNotPaused {
+        if (msg.value == 0) revert BadAmount();
+        if (predictToken(spacedRune).code.length > 0) revert NameActive();
+        bytes32 nk = nameKey(spacedRune);
+        uint256 escrow = devBuyEscrow[nk][msg.sender] + msg.value;
+        if (escrow > curve.maxDevBuy()) revert BadAmount();
+        devBuyEscrow[nk][msg.sender] = escrow;
+        emit DevBuyFunded(nk, msg.sender, spacedRune, msg.value, escrow);
+    }
+
+    /// @notice Take back escrowed ETH (a failed launch, or what was left above the cap).
+    function withdrawDevBuy(string calldata spacedRune) external {
+        bytes32 nk = nameKey(spacedRune);
+        uint256 amount = devBuyEscrow[nk][msg.sender];
+        if (amount == 0) revert NothingToWithdraw();
+        devBuyEscrow[nk][msg.sender] = 0;
+        (bool ok,) = msg.sender.call{value: amount}("");
+        if (!ok) revert EthTransferFailed();
+        emit DevBuyWithdrawn(nk, msg.sender, amount);
     }
 
     /// @notice Record the custody balance observed on Bitcoin; mints stay blocked while reserve < supply.
@@ -188,6 +245,10 @@ contract BlockriseLaunchpad is Initializable, UUPSUpgradeable, AccessControlUpgr
 
     function unpause() external onlyRole(DEFAULT_ADMIN_ROLE) {
         _unpause();
+    }
+
+    function _proxyCode() private view returns (bytes memory) {
+        return abi.encodePacked(type(BeaconProxy).creationCode, abi.encode(runeBeacon, bytes("")));
     }
 
     function _requireToken(address token) private view {

@@ -35,8 +35,8 @@ async function safe<T>(p: Promise<T>, fallback: T): Promise<T> {
 
 const FEE = `${(DEPLOYMENT?.feeBps ?? 100) / 100}%`;
 const TARGET = DEPLOYMENT ? `${fmtEth(DEPLOYMENT.graduationTarget)} WETH` : "set per network";
-const VERSIONS = ["V1.0 Genesis", "V2.0 Curve", "V3.0 Rise"] as const;
-const THEMES = ["Launch & verify", "Trade & prove", "Bridge & graduate"];
+const VERSIONS = ["V1.0 Genesis", "V2.0 Curve", "V3.0 Rise", "V4.0 Orbit"] as const;
+const THEMES = ["Launch & verify", "Trade & prove", "Bridge & graduate", "Creators & data"];
 
 const STEPS: Step[] = [
   { t: "Fill in the Rune", d: "Name, ticker, supply, divisibility, symbol", chain: "app" },

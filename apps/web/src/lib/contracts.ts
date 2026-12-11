@@ -19,6 +19,10 @@ export function txError(e: unknown): string {
     BadBtcAddress: "That Bitcoin address was rejected",
     BadAmount: "Amount must be a whole Rune unit",
     EnforcedPause: "Trading is paused for maintenance",
+    DevBuyTooLarge: "First buy is above the cap of 10% of the graduation target",
+    NothingToClaim: "No creator fees to claim yet",
+    NameActive: "This Rune's market is already open; trade it on the curve",
+    NothingToWithdraw: "Nothing escrowed for this Rune from this wallet",
   };
   if (name && known[name]) return known[name];
   if (/User rejected|denied/i.test(err.shortMessage ?? err.message ?? "")) return "Signature rejected in wallet";

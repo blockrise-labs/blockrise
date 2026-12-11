@@ -1,10 +1,11 @@
 // Etching state machine: funding -> commit confirmations -> reveal -> index check -> on-chain activation.
-import { COMMIT_CONFIRMATIONS, DUST_SATS, REVEAL_VBYTES, runeToValue, type LaunchStatusName } from "./types";
+import { COMMIT_CONFIRMATIONS, DUST_SATS, REVEAL_VBYTES, type LaunchStatusName } from "./types";
 import type { Launch } from "@blockrise/db";
 import { buildCommitRefund, buildReveal } from "./btc/tx";
 import { childPriv } from "./btc/keys";
 import { txidToBytes32, type Ctx } from "./ctx";
 import { log } from "./log";
+import { utf8ToBytes } from "@noble/hashes/utils.js";
 
 const ACTIVE: LaunchStatusName[] = ["AWAITING_FUNDS", "COMMIT_CONFIRMING", "REVEAL_BROADCAST", "VERIFYING_RESERVE", "ACTIVATING"];
 
@@ -89,12 +90,15 @@ async function step(ctx: Ctx, l: Launch, tip: number) {
       const utxos = await ctx.btc.utxos(l.commitAddress);
       const u = utxos.find((x) => x.txid === l.commitTxid && x.vout === l.commitVout);
       if (!u) return note(ctx, l, "Commit output already spent; checking reveal.");
-      const feeSats = Math.min(Math.ceil(170 * Math.max(fees.fastestFee, 1)), u.value - DUST_SATS);
-      const r = buildReveal({
+      const reveal = (feeSats: number) => buildReveal({
         net: ctx.net, masterPubHex: ctx.custody.masterPubHex, seq: l.seq,
         etching: { rune: l.rune, spacers: l.spacers, divisibility: l.divisibility, premine: BigInt(l.supply.toFixed(0)), symbol: l.symbol },
         commit: u, childPriv: childPriv(ctx.custody, `etch:${l.seq}`), custodyAddress: ctx.custodyAddress, feeSats,
+        inscription: l.inscription ? utf8ToBytes(l.inscription) : undefined,
       });
+      // Price the reveal from its real size; halfHourFee keeps etchings cheap at nano scale.
+      const rate = Math.max(fees.halfHourFee, 1);
+      const r = reveal(Math.min(Math.ceil((reveal(0).vsize + 1) * rate), u.value - DUST_SATS));
       await ctx.db.launch.update({ where: { id: l.id }, data: { revealHex: r.hex, revealTxid: r.txid } });
       await ctx.btc.broadcast(r.hex);
       return move(ctx, l, "REVEAL_BROADCAST", "Reveal broadcast with the etching runestone.", { revealTxid: r.txid }, r.txid);
@@ -137,7 +141,7 @@ async function step(ctx: Ctx, l: Launch, tip: number) {
           ctx.chain.wallet.writeContract({
             ...ctx.chain.launchpad,
             functionName: "activateRune",
-            args: [{ runeId: l.runeId!, spacedRune: l.spacedRune, ticker: l.ticker, divisibility: l.divisibility, supply: BigInt(l.supply.toFixed(0)), etchTxid: txidToBytes32(l.revealTxid!) }],
+            args: [{ runeId: l.runeId!, spacedRune: l.spacedRune, ticker: l.ticker, divisibility: l.divisibility, supply: BigInt(l.supply.toFixed(0)), etchTxid: txidToBytes32(l.revealTxid!), creator: l.creatorEvm as `0x${string}` }],
           }),
         );
       }

@@ -5,7 +5,7 @@ export type FeatureStatus = "Live" | "In Development" | "Planned";
 
 export type Feature = {
   id: string;
-  version: "V1.0 Genesis" | "V2.0 Curve" | "V3.0 Rise";
+  version: "V1.0 Genesis" | "V2.0 Curve" | "V3.0 Rise" | "V4.0 Orbit";
   title: string;
   detail: string;
   href?: string;
@@ -28,7 +28,15 @@ export const FEATURES: Feature[] = [
   { id: "bridge-in", version: "V3.0 Rise", title: "Bridge in: Runes to ERC-20", detail: "A one-time deposit address per request; every confirmed UTXO mints once, duplicates included.", href: "/bridge", status: testnetLive },
   { id: "bridge-out", version: "V3.0 Rise", title: "Bridge out: ERC-20 to Runes", detail: "Burn on Robinhood Chain, receive the Runes on Bitcoin, follow both txids.", href: "/bridge", status: testnetLive },
   { id: "graduation", version: "V3.0 Rise", title: "Graduation to Uniswap V2", detail: "A finished curve seeds a Uniswap V2 pool at the curve's closing price; LP tokens are burned.", href: "/markets", status: testnetLive },
-  { id: "custody-model", version: "V3.0 Rise", title: "Custody and signing disclosure", detail: "One custody key signs Bitcoin releases and on-chain attestations. Every move is public.", href: "/reserves#custody", status: testnetLive },
+  { id: "custody-model", version: "V3.0 Rise", title: "Two-key custody model", detail: "An operator key signs Bitcoin moves and attestations; the Blockrise Safe owns upgrades, pause and fees.", href: "/reserves#custody", status: testnetLive },
   { id: "audit", version: "V3.0 Rise", title: "External security audit", detail: "Scoped after mainnet parameters are final. The report link will be published here.", status: { testnet: "Planned", mainnet: "Planned" } },
-  { id: "next", version: "V3.0 Rise", title: "Anti-sniper, rewards, buyback", detail: "Researched for a later release.", status: { testnet: "Planned", mainnet: "Planned" } },
+  { id: "creator-fees", version: "V4.0 Orbit", title: "Creator fees", detail: "A share of every trade accrues to the Rune's creator, claimable in WETH from the Account page.", href: "/account", status: testnetLive },
+  { id: "first-buy", version: "V4.0 Orbit", title: "Atomic creator first buy", detail: "The creator's buy fills inside the activation transaction, before any public trade.", href: "/launch", status: testnetLive },
+  { id: "identity", version: "V4.0 Orbit", title: "Launch record inscribed on Bitcoin", detail: "The reveal carries an ord inscription with the Rune's story and its CREATE2 token address.", href: "/docs#identity", status: testnetLive },
+  { id: "wallet-pay", version: "V4.0 Orbit", title: "Pay the etching from Unisat or Xverse", detail: "One click from a browser Bitcoin wallet, with the QR still there for any wallet.", href: "/launch", status: testnetLive },
+  { id: "account", version: "V4.0 Orbit", title: "Account", detail: "Positions across every curve, launched Runes, creator fees and both bridge legs.", href: "/account", status: testnetLive },
+  { id: "swap", version: "V4.0 Orbit", title: "Swap graduated Runes", detail: "Route ETH and graduated Runes through the Uniswap V2 pool the curve seeded.", href: "/swap", status: testnetLive },
+  { id: "activity", version: "V4.0 Orbit", title: "Live activity and fee ledger", detail: "A live tape of trades, launches and graduations, plus every fee stream summed from chain events.", href: "/fees", status: testnetLive },
+  { id: "api", version: "V4.0 Orbit", title: "Public API", detail: "Read-only JSON for markets, trades, launches, accounts and fees, open to bots and aggregators.", href: "/docs#api", status: testnetLive },
+  { id: "history", version: "V4.0 Orbit", title: "Protocol history and status", detail: "Every upgrade, owner and role change from chain events, and a live status board for the worker and both chains.", href: "/status", status: testnetLive },
 ];

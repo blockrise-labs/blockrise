@@ -1,18 +1,22 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, Check } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, Check } from "lucide-react";
 import { formatUnits, type Address } from "viem";
 import { formatRuneAmount, progressBps, spotPrice } from "@blockrise/shared";
 import { PriceChart, type PricePoint } from "@/components/market/price-chart";
+import { SwapPanel } from "@/components/market/swap-panel";
 import { TradePanel } from "@/components/market/trade-panel";
+import { XLogo } from "@/components/ui/x-logo";
 import { Shell } from "@/components/page-head";
 import { AddressChip } from "@/components/ui/address";
 import { Meta, Panel, Progress, cx } from "@/components/ui/primitives";
 import { attestations, getMarket, getTrades, launchForToken, latestReserveChecks } from "@/lib/data";
 import { fmtEth, fmtInt, fmtPrice, fmtTokens, shortHash, timeAgo, toBig } from "@/lib/format";
 import { marketState } from "@/lib/market-state";
+import { logoUrl } from "@/lib/media";
 import { DEPLOYMENT, NET } from "@/lib/network";
+import { btcPerEth, satsPerToken } from "@/lib/price";
 
 export const dynamic = "force-dynamic";
 type Props = { params: Promise<{ token: string }> };
@@ -28,7 +32,14 @@ export default async function TokenPage({ params }: Props) {
   if (!/^0x[0-9a-fA-F]{40}$/.test(token)) notFound();
   const m = await getMarket(token);
   if (!m) notFound();
-  const [trades, atts, launch, checks] = await Promise.all([getTrades(m.token, 500), attestations(m.token, 10), launchForToken(m.token), latestReserveChecks()]);
+  const [trades, atts, launch, checks, rate] = await Promise.all([getTrades(m.token, 500), attestations(m.token, 10), launchForToken(m.token), latestReserveChecks(), btcPerEth()]);
+  const sats = satsPerToken(m.lastPrice, rate);
+  const logo = logoUrl(launch?.logo);
+  const lifecycle: { label: string; at: string | Date; href?: string }[] = [
+    ...(launch?.events ?? []).map((e) => ({ label: e.note, at: e.createdAt, href: e.ref && /^[0-9a-f]{64}$/i.test(e.ref) ? `${NET.btcExplorer}/tx/${e.ref}` : e.ref?.startsWith("0x") ? `${NET.explorer}/tx/${e.ref}` : undefined })),
+    ...(!launch ? [{ label: `Market opened on ${NET.chain.name}`, at: m.createdAt, href: `${NET.explorer}/tx/${m.createdTx}` }] : []),
+    ...(m.graduatedTx && m.graduatedAt ? [{ label: "Graduated to Uniswap V2, LP burned", at: m.graduatedAt, href: `${NET.explorer}/tx/${m.graduatedTx}` }] : []),
+  ];
   const check = checks.find((c) => c.token === m.token);
 
   const st = marketState(m);
@@ -49,17 +60,28 @@ export default async function TokenPage({ params }: Props) {
       </Link>
       <div className="mt-4 flex flex-col justify-between gap-6 lg:flex-row lg:items-end">
         <div className="flex items-center gap-4">
-          <span className="grid size-14 place-items-center rounded-xl border border-line bg-raised font-mono text-sm text-btc-ink">{m.ticker.slice(0, 4)}</span>
-          <div>
+          {logo ? (
+            <img src={logo} alt={`${m.ticker} logo`} className="size-14 rounded-xl border border-line object-cover" />
+          ) : (
+            <span className="grid size-14 place-items-center rounded-xl border border-line bg-raised font-mono text-sm text-btc-ink">{m.ticker.slice(0, 4)}</span>
+          )}
+          <div className="min-w-0">
             <h1 className="text-[28px] leading-tight font-medium tracking-[-0.02em] text-fg sm:text-[34px]">{m.spacedRune}</h1>
             <Meta>
               {m.ticker} · Rune {m.runeId} · opened {timeAgo(m.createdAt)}
             </Meta>
+            {launch?.description && <p className="mt-2 max-w-xl text-sm leading-6 text-fg-2">{launch.description}</p>}
+            {(launch?.website || launch?.xUrl) && (
+              <div className="mt-2 flex gap-3 font-mono text-xs">
+                {launch.website && <a href={launch.website} target="_blank" rel="noreferrer nofollow" className="inline-flex items-center gap-1 text-fg-2 hover:text-fg">{new URL(launch.website).host}<ArrowUpRight className="size-3" strokeWidth={1.5} /></a>}
+                {launch.xUrl && <a href={launch.xUrl} target="_blank" rel="noreferrer nofollow" className="inline-flex items-center gap-1.5 text-fg-2 hover:text-fg"><XLogo className="size-3" />{launch.xUrl.split("/").filter(Boolean).pop()}</a>}
+              </div>
+            )}
           </div>
         </div>
         <dl className="grid grid-cols-2 gap-x-8 gap-y-4 sm:grid-cols-4">
           {[
-            ["Price · WETH", fmtPrice(m.lastPrice)],
+            ["Price · WETH", sats ? `${fmtPrice(m.lastPrice)} · ≈${sats} sats` : fmtPrice(m.lastPrice)],
             ["Volume · WETH", BigInt(m.volumeWeth) > 0n ? fmtEth(m.volumeWeth) : "Opening"],
             ["Trades", m.tradeCount ? fmtInt(m.tradeCount) : "First pending"],
             ["Supply", fmtTokens(m.totalSupply)],
@@ -142,7 +164,20 @@ export default async function TokenPage({ params }: Props) {
         </div>
 
         <div className="space-y-4 lg:sticky lg:top-20 lg:self-start">
-          <TradePanel token={m.token as Address} ticker={m.ticker} feeBps={DEPLOYMENT?.feeBps ?? 100} />
+          {m.status === "GRADUATED" ? <SwapPanel token={m.token as Address} ticker={m.ticker} /> : <TradePanel token={m.token as Address} ticker={m.ticker} feeBps={DEPLOYMENT?.feeBps ?? 100} />}
+          {m.creator && (
+            <Panel className="p-5">
+              <Meta>Creator</Meta>
+              <div className="mt-3 flex items-center justify-between gap-3">
+                <AddressChip value={m.creator} href={`${NET.explorer}/address/${m.creator}`} />
+                <Meta>{(DEPLOYMENT?.creatorShareBps ?? 2500) / 100}% of every fee</Meta>
+              </div>
+              <dl className="mt-4 grid grid-cols-2 gap-3">
+                <Stat k="Creator fees · WETH" v={BigInt(m.creatorFees) > 0n ? fmtEth(m.creatorFees) : "Accrue per trade"} />
+                <Stat k="First buy · WETH" v={BigInt(m.devBuyWeth) > 0n ? fmtEth(m.devBuyWeth) : "Open launch"} />
+              </dl>
+            </Panel>
+          )}
           <Panel className="p-5">
             <div className="flex items-center justify-between">
               <p className="text-[15px] text-fg">Proof</p>
@@ -166,6 +201,27 @@ export default async function TokenPage({ params }: Props) {
               Full reserve ledger
             </Link>
           </Panel>
+          {lifecycle.length > 0 && (
+            <Panel className="p-5">
+              <Meta>Lifecycle · Bitcoin to {NET.chain.name}</Meta>
+              <ol className="mt-3 space-y-3 border-l border-line pl-4">
+                {lifecycle.map((e, i) => (
+                  <li key={i} className="relative text-xs leading-5">
+                    <span className="absolute top-1.5 -left-[19px] size-1.5 rounded-full bg-btc" />
+                    <p className="text-fg-2">{e.label}</p>
+                    <p className="font-mono text-fg-3">
+                      {timeAgo(e.at)}
+                      {e.href && (
+                        <a href={e.href} target="_blank" rel="noreferrer" className="ml-2 text-fg-2 hover:text-fg hover:underline">
+                          tx
+                        </a>
+                      )}
+                    </p>
+                  </li>
+                ))}
+              </ol>
+            </Panel>
+          )}
           {launch && (
             <Panel className="p-5">
               <Meta>Rune parameters</Meta>

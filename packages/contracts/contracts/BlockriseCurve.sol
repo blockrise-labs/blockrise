@@ -40,6 +40,8 @@ contract BlockriseCurve is Initializable, UUPSUpgradeable, Ownable2StepUpgradeab
     uint256 public constant BPS = 10_000;
     uint256 public constant CURVE_SHARE_BPS = 8_000;
     uint256 public constant MAX_FEE_BPS = 200;
+    /// @notice A creator's atomic first buy may spend at most this share of the graduation target.
+    uint256 public constant MAX_DEV_BUY_BPS = 1_000;
     address public constant LP_SINK = 0x000000000000000000000000000000000000dEaD;
 
     error NotLaunchpad();
@@ -52,6 +54,8 @@ contract BlockriseCurve is Initializable, UUPSUpgradeable, Ownable2StepUpgradeab
     error PoolMismatch();
     error EthTransferFailed();
     error BadAddress();
+    error DevBuyTooLarge();
+    error NothingToClaim();
 
     IWETH public weth;
     address public launchpad;
@@ -61,6 +65,10 @@ contract BlockriseCurve is Initializable, UUPSUpgradeable, Ownable2StepUpgradeab
     uint256 public feeBps;
     uint256 public graduationTarget;
     mapping(address token => Market) public markets;
+    /// @notice Share of every trade fee paid to the market's creator, in bps of the fee.
+    uint256 public creatorShareBps;
+    mapping(address token => address creator) public creatorOf;
+    mapping(address creator => uint256 weth) public creatorFeesOwed;
 
     event MarketCreated(
         address indexed token, uint256 supply, uint256 curveTokens, uint256 lpTokens, uint256 virtualWeth, uint256 virtualToken, uint256 target, address pool
@@ -78,7 +86,9 @@ contract BlockriseCurve is Initializable, UUPSUpgradeable, Ownable2StepUpgradeab
     );
     event TargetReached(address indexed token, uint256 realWeth);
     event Graduated(address indexed token, address indexed pool, uint256 wethAmount, uint256 tokenAmount, uint256 liquidity);
-    event ParamsUpdated(address treasury, uint256 feeBps, uint256 graduationTarget);
+    event ParamsUpdated(address treasury, uint256 feeBps, uint256 creatorShareBps, uint256 graduationTarget);
+    event CreatorFeeAccrued(address indexed token, address indexed creator, uint256 amount);
+    event CreatorFeesClaimed(address indexed creator, uint256 amount);
 
     /// @custom:oz-upgrades-unsafe-allow constructor
     constructor() {
@@ -92,6 +102,7 @@ contract BlockriseCurve is Initializable, UUPSUpgradeable, Ownable2StepUpgradeab
         bytes32 pairInitCodeHash_,
         address treasury_,
         uint256 feeBps_,
+        uint256 creatorShareBps_,
         uint256 graduationTarget_
     ) external initializer {
         if (weth_ == address(0) || dexFactory_ == address(0)) revert BadAddress();
@@ -100,7 +111,7 @@ contract BlockriseCurve is Initializable, UUPSUpgradeable, Ownable2StepUpgradeab
         weth = IWETH(weth_);
         dexFactory = dexFactory_;
         pairInitCodeHash = pairInitCodeHash_;
-        _setParams(treasury_, feeBps_, graduationTarget_);
+        _setParams(treasury_, feeBps_, creatorShareBps_, graduationTarget_);
     }
 
     /// @notice One-time link to the launchpad proxy, which is deployed after this contract.
@@ -150,6 +161,11 @@ contract BlockriseCurve is Initializable, UUPSUpgradeable, Ownable2StepUpgradeab
         }
     }
 
+    /// @notice Largest atomic dev buy (WETH wei) allowed for a new market.
+    function maxDevBuy() public view returns (uint256) {
+        return (graduationTarget * MAX_DEV_BUY_BPS) / BPS;
+    }
+
     function quoteSell(address token, uint256 tokensIn) public view returns (uint256 wethOut, uint256 fee) {
         Market storage m = markets[token];
         if (m.status != Status.Trading) revert BadStatus();
@@ -161,7 +177,7 @@ contract BlockriseCurve is Initializable, UUPSUpgradeable, Ownable2StepUpgradeab
 
     // ---------- launchpad ----------
 
-    function createMarket(address token, uint256 supply) external {
+    function createMarket(address token, uint256 supply, address creator) external {
         if (msg.sender != launchpad) revert NotLaunchpad();
         if (markets[token].status != Status.None) revert MarketExists();
         uint256 curveTokens = (supply * CURVE_SHARE_BPS) / BPS;
@@ -172,7 +188,21 @@ contract BlockriseCurve is Initializable, UUPSUpgradeable, Ownable2StepUpgradeab
         uint256 vToken = Math.mulDiv(curveTokens, lpTokens, curveTokens - lpTokens);
         address pool = poolFor(token);
         markets[token] = Market(vWeth, vToken, 0, curveTokens, lpTokens, target, pool, Status.Trading);
+        creatorOf[token] = creator;
         emit MarketCreated(token, supply, curveTokens, lpTokens, vWeth, vToken, target, pool);
+    }
+
+    /// @notice The creator's first buy, run by the launchpad in the same tx that opens the market.
+    function devBuy(address token, address to) external payable nonReentrant whenNotPaused returns (uint256 tokensOut) {
+        if (msg.sender != launchpad) revert NotLaunchpad();
+        if (msg.value > (markets[token].target * MAX_DEV_BUY_BPS) / BPS) revert DevBuyTooLarge();
+        uint256 used;
+        uint256 fee;
+        (tokensOut, used, fee) = _buy(token, msg.value, 0, block.timestamp, to);
+        weth.deposit{value: used}();
+        IERC20(token).safeTransfer(to, tokensOut);
+        _payFee(token, fee);
+        if (msg.value > used) _sendEth(to, msg.value - used);
     }
 
     // ---------- trading ----------
@@ -185,7 +215,7 @@ contract BlockriseCurve is Initializable, UUPSUpgradeable, Ownable2StepUpgradeab
     {
         uint256 used;
         uint256 fee;
-        (tokensOut, used, fee) = _buy(token, wethIn, minTokensOut, deadline);
+        (tokensOut, used, fee) = _buy(token, wethIn, minTokensOut, deadline, msg.sender);
         weth.safeTransferFrom(msg.sender, address(this), used);
         _settleBuy(token, tokensOut, fee);
     }
@@ -199,7 +229,7 @@ contract BlockriseCurve is Initializable, UUPSUpgradeable, Ownable2StepUpgradeab
     {
         uint256 used;
         uint256 fee;
-        (tokensOut, used, fee) = _buy(token, msg.value, minTokensOut, deadline);
+        (tokensOut, used, fee) = _buy(token, msg.value, minTokensOut, deadline, msg.sender);
         weth.deposit{value: used}();
         _settleBuy(token, tokensOut, fee);
         if (msg.value > used) _sendEth(msg.sender, msg.value - used);
@@ -222,7 +252,7 @@ contract BlockriseCurve is Initializable, UUPSUpgradeable, Ownable2StepUpgradeab
         m.tokensLeft += tokensIn;
 
         IERC20(token).safeTransferFrom(msg.sender, address(this), tokensIn);
-        if (fee > 0) weth.safeTransfer(treasury, fee);
+        _payFee(token, fee);
         if (toEth) {
             weth.withdraw(wethOut);
             _sendEth(msg.sender, wethOut);
@@ -255,10 +285,19 @@ contract BlockriseCurve is Initializable, UUPSUpgradeable, Ownable2StepUpgradeab
         emit Graduated(token, pair, wethAmount, tokenAmount, liquidity);
     }
 
+    /// @notice Pay out the caller's accrued creator fees in WETH.
+    function claimCreatorFees() external nonReentrant returns (uint256 amount) {
+        amount = creatorFeesOwed[msg.sender];
+        if (amount == 0) revert NothingToClaim();
+        creatorFeesOwed[msg.sender] = 0;
+        weth.safeTransfer(msg.sender, amount);
+        emit CreatorFeesClaimed(msg.sender, amount);
+    }
+
     // ---------- admin ----------
 
-    function setParams(address treasury_, uint256 feeBps_, uint256 graduationTarget_) external onlyOwner {
-        _setParams(treasury_, feeBps_, graduationTarget_);
+    function setParams(address treasury_, uint256 feeBps_, uint256 creatorShareBps_, uint256 graduationTarget_) external onlyOwner {
+        _setParams(treasury_, feeBps_, creatorShareBps_, graduationTarget_);
     }
 
     function pause() external onlyOwner {
@@ -271,7 +310,7 @@ contract BlockriseCurve is Initializable, UUPSUpgradeable, Ownable2StepUpgradeab
 
     // ---------- internal ----------
 
-    function _buy(address token, uint256 wethIn, uint256 minTokensOut, uint256 deadline)
+    function _buy(address token, uint256 wethIn, uint256 minTokensOut, uint256 deadline, address trader)
         private
         returns (uint256 tokensOut, uint256 used, uint256 fee)
     {
@@ -287,12 +326,24 @@ contract BlockriseCurve is Initializable, UUPSUpgradeable, Ownable2StepUpgradeab
             m.status = Status.Graduating;
             emit TargetReached(token, m.realWeth);
         }
-        emit Trade(token, msg.sender, true, used, tokensOut, fee, m.realWeth, m.tokensLeft, spotPrice(token));
+        emit Trade(token, trader, true, used, tokensOut, fee, m.realWeth, m.tokensLeft, spotPrice(token));
     }
 
     function _settleBuy(address token, uint256 tokensOut, uint256 fee) private {
         IERC20(token).safeTransfer(msg.sender, tokensOut);
-        if (fee > 0) weth.safeTransfer(treasury, fee);
+        _payFee(token, fee);
+    }
+
+    /// @dev Creator share accrues for a later claim (pull), the rest goes straight to the treasury.
+    function _payFee(address token, uint256 fee) private {
+        if (fee == 0) return;
+        address creator = creatorOf[token];
+        uint256 toCreator = creator == address(0) ? 0 : (fee * creatorShareBps) / BPS;
+        if (toCreator > 0) {
+            creatorFeesOwed[creator] += toCreator;
+            emit CreatorFeeAccrued(token, creator, toCreator);
+        }
+        if (fee > toCreator) weth.safeTransfer(treasury, fee - toCreator);
     }
 
     function _sendEth(address to, uint256 amount) private {
@@ -300,13 +351,14 @@ contract BlockriseCurve is Initializable, UUPSUpgradeable, Ownable2StepUpgradeab
         if (!ok) revert EthTransferFailed();
     }
 
-    function _setParams(address treasury_, uint256 feeBps_, uint256 graduationTarget_) private {
+    function _setParams(address treasury_, uint256 feeBps_, uint256 creatorShareBps_, uint256 graduationTarget_) private {
         if (treasury_ == address(0) || graduationTarget_ == 0) revert BadAddress();
-        if (feeBps_ > MAX_FEE_BPS) revert FeeTooHigh();
+        if (feeBps_ > MAX_FEE_BPS || creatorShareBps_ > BPS) revert FeeTooHigh();
         treasury = treasury_;
         feeBps = feeBps_;
+        creatorShareBps = creatorShareBps_;
         graduationTarget = graduationTarget_;
-        emit ParamsUpdated(treasury_, feeBps_, graduationTarget_);
+        emit ParamsUpdated(treasury_, feeBps_, creatorShareBps_, graduationTarget_);
     }
 
     function _authorizeUpgrade(address) internal override onlyOwner {}

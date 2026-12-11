@@ -4,6 +4,7 @@ import { join } from "node:path";
 import factoryArtifact from "@uniswap/v2-core/build/UniswapV2Factory.json";
 import pairArtifact from "@uniswap/v2-core/build/UniswapV2Pair.json";
 import routerArtifact from "@uniswap/v2-periphery/build/UniswapV2Router02.json";
+import { createSafe, safeInfo } from "./lib/safe";
 
 type NetConfig = {
   chainId: bigint;
@@ -12,6 +13,7 @@ type NetConfig = {
   dexRouter?: string;
   pairInitCodeHash?: string;
   feeBps: number;
+  creatorShareBps: number;
   graduationTarget: bigint;
 };
 
@@ -19,7 +21,11 @@ const CONFIG: Record<string, NetConfig> = {
   "46630": {
     chainId: 46630n,
     weth: "0x7943e237c7F95DA44E0301572D358911207852Fa",
+    // Canonical v2 bytecode deployed by Blockrise on 2026-11-25 (no official Uniswap on testnet); reused.
+    dexFactory: "0x53Eaa0049FF48d3C1c1604fc5241c91d30e2e69a",
+    dexRouter: "0xB48af5a0e39eFd8f7Db46657d29A079eF3bd793C",
     feeBps: 100,
+    creatorShareBps: 2_500,
     graduationTarget: ethers.parseEther("0.0005"),
   },
   "4663": {
@@ -28,7 +34,9 @@ const CONFIG: Record<string, NetConfig> = {
     dexFactory: "0x8bceaa40b9acdfaedf85adf4ff01f5ad6517937f",
     dexRouter: "0x89e5db8b5aa49aa85ac63f691524311aeb649eba",
     feeBps: 100,
-    graduationTarget: ethers.parseEther("1"),
+    creatorShareBps: 2_500,
+    // Nano-scale launch (USD 7 budget); the Safe can raise it with setParams.
+    graduationTarget: ethers.parseEther("0.0005"),
   },
 };
 
@@ -52,6 +60,18 @@ async function main() {
   console.log(`network=${network.name} chainId=${chainId} deployer=${deployer.address}`);
   console.log(`balance=${ethers.formatEther(await ethers.provider.getBalance(deployer.address))} ETH`);
 
+  // Two-wallet model: the deployer is the hot key (attester, worker); the Safe owns upgrades, admin and fees.
+  let safe = process.env.SAFE_ADDRESS;
+  if (!safe) {
+    const owner = process.env.SAFE_OWNER_ADDRESS;
+    if (!owner || !ethers.isAddress(owner)) throw new Error("set SAFE_ADDRESS or SAFE_OWNER_ADDRESS");
+    const created = await createSafe(deployer, owner, BigInt(Date.now()));
+    safe = created.address;
+    await track("Safe (1/1) proxy", created.hash);
+  }
+  const info = await safeInfo(safe);
+  console.log(`safe=${safe} owners=${info.owners.join(",")} threshold=${info.threshold}`);
+
   let { dexFactory, dexRouter } = cfg;
   let initCodeHash = cfg.pairInitCodeHash ?? ethers.keccak256("0x" + pairArtifact.bytecode.replace(/^0x/, ""));
 
@@ -70,7 +90,7 @@ async function main() {
   const Curve = await ethers.getContractFactory("BlockriseCurve");
   const curve = await upgrades.deployProxy(
     Curve,
-    [deployer.address, cfg.weth, dexFactory, initCodeHash, deployer.address, cfg.feeBps, cfg.graduationTarget],
+    [deployer.address, cfg.weth, dexFactory, initCodeHash, safe, cfg.feeBps, cfg.creatorShareBps, cfg.graduationTarget],
     { kind: "uups" },
   );
   await curve.waitForDeployment();
@@ -83,7 +103,7 @@ async function main() {
   const Launchpad = await ethers.getContractFactory("BlockriseLaunchpad");
   const launchpad = await upgrades.deployProxy(
     Launchpad,
-    [deployer.address, deployer.address, await beacon.getAddress(), await curve.getAddress()],
+    [safe, deployer.address, await beacon.getAddress(), await curve.getAddress()],
     { kind: "uups" },
   );
   await launchpad.waitForDeployment();
@@ -92,6 +112,14 @@ async function main() {
   const link = await (curve as any).setLaunchpad(await launchpad.getAddress());
   await link.wait();
   await track("curve.setLaunchpad", link.hash);
+
+  // Hand admin rights to the Safe. Curve uses Ownable2Step: the Safe still has to accept (scripts/safe-accept.ts).
+  const handCurve = await (curve as any).transferOwnership(safe);
+  await handCurve.wait();
+  await track("curve.transferOwnership(safe)", handCurve.hash);
+  const handBeacon = await (beacon as any).transferOwnership(safe);
+  await handBeacon.wait();
+  await track("beacon.transferOwnership(safe)", handBeacon.hash);
 
   const curveAddr = await curve.getAddress();
   const launchpadAddr = await launchpad.getAddress();
@@ -107,6 +135,8 @@ async function main() {
     dexRouter,
     pairInitCodeHash: initCodeHash,
     feeBps: cfg.feeBps,
+    creatorShareBps: cfg.creatorShareBps,
+    safe,
     graduationTarget: cfg.graduationTarget.toString(),
     contracts: {
       BlockriseLaunchpad: { proxy: launchpadAddr, implementation: await upgrades.erc1967.getImplementationAddress(launchpadAddr) },

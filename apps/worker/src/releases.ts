@@ -63,7 +63,7 @@ async function send(ctx: Ctx, r: Awaited<ReturnType<Ctx["db"]["release"]["findMa
     feeBudget += u.value;
   }
   const { block, tx } = parseRuneId(market.runeId);
-  const built = buildRelease({ net: ctx.net, inputs, to: r.btcAddress, edict: { block, tx, amount: need, output: 0 }, changeAddress: ctx.custodyAddress, feeRate });
+  const built = buildRelease({ net: ctx.net, inputs, to: r.btcAddress, edict: { block, tx, amount: need, output: 1 }, changeAddress: ctx.custodyAddress, feeRate });
   await ctx.db.release.update({ where: { id: r.id }, data: { btcHex: built.hex, btcTxid: built.txid } });
   await ctx.btc.broadcast(built.hex);
   await ctx.db.release.update({ where: { id: r.id }, data: { status: "BROADCAST", note: "Bitcoin transfer broadcast." } });

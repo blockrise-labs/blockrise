@@ -5,7 +5,7 @@ import { btcNetwork, commitPayment, DUST_SATS, encodeRunestone, runestoneScript,
 
 export type Outpoint = { txid: string; vout: number; value: number };
 
-/** Reveal spends the commit through its tapscript leaf and sends the whole premine to the custody output. */
+/** Reveal spends the commit through its tapscript leaf; premine and the inscription (first sat) land in the custody output. */
 export function buildReveal(p: {
   net: BtcNet;
   masterPubHex: string;
@@ -15,8 +15,9 @@ export function buildReveal(p: {
   childPriv: Uint8Array;
   custodyAddress: string;
   feeSats: number;
+  inscription?: Uint8Array;
 }) {
-  const pay = commitPayment(p.net, p.masterPubHex, p.seq, p.etching.rune);
+  const pay = commitPayment(p.net, p.masterPubHex, p.seq, p.etching.rune, p.inscription);
   const value = BigInt(p.commit.value);
   const out0 = value - BigInt(p.feeSats);
   if (out0 < BigInt(DUST_SATS)) throw new Error("commit underfunded for reveal");
@@ -57,7 +58,10 @@ export function buildCommitRefund(p: {
 
 export type SpendInput = Outpoint & { script: Uint8Array; priv: Uint8Array };
 
-/** Sends `edict.amount` of a Rune to `to`; all other runes and BTC change return to custody via the pointer. */
+/**
+ * Sends `edict.amount` of a Rune to output 1 (`to`); other runes and BTC change return to custody at output 0.
+ * Change comes first so the first sat of the first input (a launch inscription, if any) stays in custody.
+ */
 export function buildRelease(p: {
   net: BtcNet;
   inputs: SpendInput[];
@@ -72,9 +76,9 @@ export function buildRelease(p: {
     const total = p.inputs.reduce((s, i) => s + BigInt(i.value), 0n);
     const change = total - BigInt(DUST_SATS) - fee;
     if (change < BigInt(DUST_SATS)) throw new Error("insufficient custody BTC for release fees");
-    tx.addOutputAddress(p.to, BigInt(DUST_SATS), btcNetwork(p.net));
-    tx.addOutput({ script: runestoneScript(encodeRunestone({ edicts: [p.edict], pointer: 2 })), amount: 0n });
     tx.addOutputAddress(p.changeAddress, change, btcNetwork(p.net));
+    tx.addOutputAddress(p.to, BigInt(DUST_SATS), btcNetwork(p.net));
+    tx.addOutput({ script: runestoneScript(encodeRunestone({ edicts: [{ ...p.edict, output: 1 }], pointer: 0 })), amount: 0n });
     p.inputs.forEach((i, idx) => tx.signIdx(i.priv, idx));
     tx.finalize();
     return tx;

@@ -7,7 +7,8 @@ export async function feeRate(): Promise<number> {
   return cached("btc-fees", 60_000, async () => {
     const r = await fetch(`${env().MEMPOOL_API}/v1/fees/recommended`, { signal: AbortSignal.timeout(8000), cache: "no-store" });
     const j = z.object({ halfHourFee: z.number(), fastestFee: z.number() }).parse(await r.json());
-    return Math.max(2, Math.ceil(j.fastestFee));
+    // halfHourFee keeps etchings cheap; the worker prices the reveal from the same tier.
+    return Math.max(1, Math.ceil(j.halfHourFee));
   });
 }
 

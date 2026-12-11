@@ -6,6 +6,8 @@ import { COMMIT_CONFIRMATIONS } from "@blockrise/shared";
 import { AddressChip } from "../ui/address";
 import { ButtonLink, ConfTicker, Meta, Panel, cx } from "../ui/primitives";
 import { Qr } from "../ui/qr";
+import { DevBuy } from "./dev-buy";
+import { WalletPay } from "./wallet-pay";
 import { STATUS_COPY, type LaunchStatus } from "@/lib/launch-status";
 import type { LaunchView } from "@/lib/data";
 import { NET } from "@/lib/network";
@@ -147,7 +149,27 @@ export function LaunchTracker({ id, initial }: { id: string; initial: { launch: 
               <Meta className="block pt-2">Amount</Meta>
               <AddressChip value={btc} full className="w-full justify-between" />
             </div>
+            <WalletPay address={l.commitAddress} sats={Number(sats)} feeRate={l.feeRate} />
             <p className="mt-4 text-xs leading-5 text-fg-3">One payment, one output. The address is tied to this Rune name, so it only works for this launch.</p>
+          </Panel>
+        )}
+        {!ended && <DevBuy spacedRune={l.spacedRune} creator={l.creatorEvm} live={l.status === "LIVE"} />}
+        {l.inscription && (
+          <Panel className="p-5">
+            <div className="flex items-center justify-between">
+              <Meta>Launch record · inscribed with the etching</Meta>
+              {l.revealTxid && <a className="font-mono text-xs text-btc-ink hover:underline" href={`${NET.btcExplorer}/tx/${l.revealTxid}`} target="_blank" rel="noreferrer">{l.revealTxid.slice(0, 8)}…i0</a>}
+            </div>
+            <dl className="mt-3 space-y-2 font-mono text-xs">
+              {Object.entries(JSON.parse(l.inscription) as Record<string, string>)
+                .filter(([k]) => k !== "p" && k !== "op")
+                .map(([k, val]) => (
+                  <div key={k} className="grid grid-cols-[56px_1fr] gap-2">
+                    <dt className="text-fg-3">{k}</dt>
+                    <dd className="break-all text-fg-2">{val}</dd>
+                  </div>
+                ))}
+            </dl>
           </Panel>
         )}
         <Panel className="p-5">
@@ -168,6 +190,12 @@ export function LaunchTracker({ id, initial }: { id: string; initial: { launch: 
                 <p className="text-fg-2">{e.note}</p>
                 <p className="font-mono text-fg-3">
                   {STATUS_COPY[e.status].short} · {timeAgo(e.createdAt)}
+                  {e.ref && refHref(e.ref) && (
+                    <>
+                      {" · "}
+                      <a className="text-fg-2 hover:text-fg hover:underline" href={refHref(e.ref)!} target="_blank" rel="noreferrer">{e.ref.slice(0, 10)}…</a>
+                    </>
+                  )}
                 </p>
               </li>
             ))}
@@ -179,4 +207,11 @@ export function LaunchTracker({ id, initial }: { id: string; initial: { launch: 
       </div>
     </div>
   );
+}
+
+/** Event refs are Bitcoin txids (64 hex), EVM tx hashes (0x + 64 hex) or Rune ids. */
+function refHref(ref: string) {
+  if (/^0x[0-9a-f]{64}$/i.test(ref)) return `${NET.explorer}/tx/${ref}`;
+  if (/^[0-9a-f]{64}$/i.test(ref)) return `${NET.btcExplorer}/tx/${ref}`;
+  return null;
 }

@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { CurvePlayground } from "@/components/landing/curve-playground";
+import { ActivityFeed } from "@/components/market/activity-feed";
 import { MarketsTable } from "@/components/market/markets-table";
 import { PageHead, Shell } from "@/components/page-head";
 import { ButtonLink, Meta, Panel } from "@/components/ui/primitives";
-import { listMarkets, recentLaunches } from "@/lib/data";
+import { activityFeed, listMarkets, recentLaunches } from "@/lib/data";
 import { fmtEth, fmtInt, timeAgo } from "@/lib/format";
 import { STATUS_COPY } from "@/lib/launch-status";
 import { DEPLOYMENT, NET } from "@/lib/network";
@@ -13,7 +14,7 @@ export const metadata: Metadata = { title: "Explore Markets" };
 export const dynamic = "force-dynamic";
 
 export default async function MarketsPage() {
-  const markets = await listMarkets();
+  const [markets, feed] = await Promise.all([listMarkets(), activityFeed(24).catch(() => [])]);
   const inFlight = markets.length ? [] : (await recentLaunches(6).catch(() => [])).filter((l) => !["EXPIRED", "FAILED", "REFUNDED"].includes(l.status)).slice(0, 4);
   const volume = markets.reduce((a, m) => a + BigInt(m.volumeWeth), 0n);
   const trades = markets.reduce((a, m) => a + m.tradeCount, 0);
@@ -45,7 +46,10 @@ export default async function MarketsPage() {
         Every Rune etched through Blockrise, priced in WETH on its own bonding curve. Data comes straight from indexed chain events.
       </PageHead>
       {markets.length ? (
-        <MarketsTable markets={markets} />
+        <div className="space-y-4">
+          <MarketsTable markets={markets} />
+          <ActivityFeed initial={feed} />
+        </div>
       ) : (
         <div className="mt-8 grid gap-4 lg:grid-cols-[0.8fr_1.2fr]">
           <Panel ticks spot className="flex flex-col p-6 sm:p-8">

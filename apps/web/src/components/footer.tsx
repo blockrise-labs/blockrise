@@ -28,8 +28,8 @@ export function Footer() {
       <div className="mx-auto max-w-[2560px] px-4 pt-14 sm:px-8 sm:pt-20">
         <WideCta href="/launch">Launch a Rune</WideCta>
         <div className="mt-16 grid gap-10 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_1fr_1.3fr]">
-          <Col title="Product" links={[["/markets", "Explore Markets"], ["/launch", "Launch a Rune"], ["/bridge", "Bridge"], ["/reserves", "Proof of Reserves"]]} />
-          <Col title="Protocol" links={[["/docs", "How it works"], ["/docs#contracts", "Contracts"], ["/docs#custody", "Custody model"], ["/docs#parameters", "Curve parameters"]]} />
+          <Col title="Product" links={[["/markets", "Explore Markets"], ["/launch", "Launch a Rune"], ["/swap", "Swap"], ["/bridge", "Bridge"], ["/account", "Account"]]} />
+          <Col title="Protocol" links={[["/docs", "How it works"], ["/reserves", "Proof of Reserves"], ["/fees", "Fees"], ["/status", "Status"], ["/docs#api", "Public API"], ["/docs#threats", "Threat model"]]} />
           <div>
             <p className="text-[15px] font-semibold text-fg">Connect</p>
             <ul className="mt-4 space-y-2 text-sm">
