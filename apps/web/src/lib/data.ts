@@ -1,5 +1,6 @@
 import "server-only";
 import { db, plain } from "./db";
+import { isProjectWallet } from "./env";
 
 export async function listMarkets() {
   const rows = await db().market.findMany({ orderBy: [{ status: "asc" }, { volumeWeth: "desc" }, { createdAt: "desc" }] });
@@ -90,7 +91,7 @@ export async function activityFeed(take = 30): Promise<ActivityItem[]> {
     db().market.findMany({ orderBy: { createdAt: "desc" }, take: 10, select: { token: true, ticker: true, spacedRune: true, createdAt: true, createdTx: true, graduatedAt: true, graduatedTx: true } }),
   ]);
   const items: ActivityItem[] = [
-    ...trades.map((t) => ({ kind: t.isBuy ? ("buy" as const) : ("sell" as const), at: t.timestamp.toISOString(), ticker: t.market.ticker, spacedRune: t.market.spacedRune, token: t.token, wethAmount: t.wethAmount.toFixed(0), tokenAmount: t.tokenAmount.toFixed(0), trader: t.trader, tx: t.txHash })),
+    ...trades.map((t) => ({ kind: t.isBuy ? ("buy" as const) : ("sell" as const), at: t.timestamp.toISOString(), ticker: t.market.ticker, spacedRune: t.market.spacedRune, token: t.token, wethAmount: t.wethAmount.toFixed(0), tokenAmount: t.tokenAmount.toFixed(0), trader: isProjectWallet(t.trader) ? undefined : t.trader, tx: t.txHash })),
     ...markets.map((m) => ({ kind: "launch" as const, at: m.createdAt.toISOString(), ticker: m.ticker, spacedRune: m.spacedRune, token: m.token, tx: m.createdTx })),
     ...markets.filter((m) => m.graduatedAt && m.graduatedTx).map((m) => ({ kind: "graduate" as const, at: m.graduatedAt!.toISOString(), ticker: m.ticker, spacedRune: m.spacedRune, token: m.token, tx: m.graduatedTx! })),
   ];

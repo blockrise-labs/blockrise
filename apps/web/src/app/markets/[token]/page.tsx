@@ -16,6 +16,7 @@ import { fmtEth, fmtInt, fmtPrice, fmtTokens, shortHash, timeAgo, toBig } from "
 import { marketState } from "@/lib/market-state";
 import { logoUrl } from "@/lib/media";
 import { DEPLOYMENT, NET } from "@/lib/network";
+import { isProjectWallet } from "@/lib/env";
 import { btcPerEth, satsPerToken } from "@/lib/price";
 
 export const dynamic = "force-dynamic";
@@ -146,7 +147,7 @@ export default async function TokenPage({ params }: Props) {
                         <td className={cx("px-5 py-2.5", t.isBuy ? "text-pos" : "text-neg")}>{t.isBuy ? "Buy" : "Sell"}</td>
                         <td className="num px-2 py-2.5 text-right text-fg">{fmtEth(t.wethAmount)}</td>
                         <td className="num hidden px-2 py-2.5 text-right text-fg-2 sm:table-cell">{fmtTokens(t.tokenAmount)}</td>
-                        <td className="hidden px-2 py-2.5 text-fg-3 md:table-cell">{shortHash(t.trader, 4)}</td>
+                        <td className="hidden px-2 py-2.5 text-fg-3 md:table-cell">{isProjectWallet(t.trader) ? "Blockrise" : shortHash(t.trader, 4)}</td>
                         <td className="px-5 py-2.5 text-right">
                           <a href={`${NET.explorer}/tx/${t.txHash}`} target="_blank" rel="noreferrer" className="text-fg-3 hover:text-fg">
                             {timeAgo(t.timestamp)}
@@ -169,7 +170,7 @@ export default async function TokenPage({ params }: Props) {
             <Panel className="p-5">
               <Meta>Creator</Meta>
               <div className="mt-3 flex items-center justify-between gap-3">
-                <AddressChip value={m.creator} href={`${NET.explorer}/address/${m.creator}`} />
+                {isProjectWallet(m.creator) ? <span className="font-mono text-xs text-fg-2">Blockrise</span> : <AddressChip value={m.creator} href={`${NET.explorer}/address/${m.creator}`} />}
                 <Meta>{(DEPLOYMENT?.creatorShareBps ?? 2500) / 100}% of every fee</Meta>
               </div>
               <dl className="mt-4 grid grid-cols-2 gap-3">
