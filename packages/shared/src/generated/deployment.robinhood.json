@@ -1,0 +1,66 @@
+{
+  "network": "robinhood",
+  "chainId": 4663,
+  "deployedAt": "2026-12-11T17:28:14.983Z",
+  "startBlock": 135696932,
+  "weth": "0x0Bd7D308f8E1639FAb988df18A8011f41EAcAD73",
+  "dexFactory": "0x8bceaa40b9acdfaedf85adf4ff01f5ad6517937f",
+  "dexRouter": "0x89e5db8b5aa49aa85ac63f691524311aeb649eba",
+  "pairInitCodeHash": "0x96e8ac4277198ff8b6f785478aa9a39f403cb768dd02cbee326c3e7da348845f",
+  "feeBps": 100,
+  "creatorShareBps": 2500,
+  "safe": "0x7f4e9B4d130DD182EB05c3ae867FA5240518eD30",
+  "graduationTarget": "500000000000000",
+  "contracts": {
+    "BlockriseLaunchpad": {
+      "proxy": "0x66C31A39E9B7DF007066E540F08A311A309BEb50",
+      "implementation": "0xAb62860e7f1ccD325a3Bfb701A3255667B83feeA"
+    },
+    "BlockriseCurve": {
+      "proxy": "0xc77faffbE92DcC8320586cA78FB44bC3464e5246",
+      "implementation": "0xdef37A871B28eE90aD20d9b62cE55eCc0A9154bb"
+    },
+    "BlockriseRune": {
+      "beacon": "0x8834E75d98539D6588Db8D964F26Adca639EB3d3",
+      "implementation": "0xd8dCFd39740725Bf9b69C1a7889a8d27C93d9402"
+    }
+  },
+  "totalCostWei": "99570715400000",
+  "txs": [
+    {
+      "label": "BlockriseCurve proxy",
+      "hash": "0xa7ae0e1e5c147f5845a4cc31fe06900bf34f9d1c5ae67de6d3b20b93dc548f13",
+      "gasUsed": "343658",
+      "gasPrice": "20126000",
+      "costWei": "6916460908000"
+    },
+    {
+      "label": "BlockriseLaunchpad proxy",
+      "hash": "0x066f2d6fc0e49bc1232f3cc2f3c0ef722c6d40664570c28d5522c0c138113a2e",
+      "gasUsed": "252041",
+      "gasPrice": "20018000",
+      "costWei": "5045356738000"
+    },
+    {
+      "label": "curve.setLaunchpad",
+      "hash": "0x3f4b12abb7c06bcb3289576ca21c10310cab639ef4f6b055964f53e3259227b0",
+      "gasUsed": "51122",
+      "gasPrice": "20270000",
+      "costWei": "1036242940000"
+    },
+    {
+      "label": "curve.transferOwnership(safe)",
+      "hash": "0x3910b390624c9b0740cd7f8f8ae452f19199d31c5e324ffb427389737747d972",
+      "gasUsed": "53452",
+      "gasPrice": "20204000",
+      "costWei": "1079944208000"
+    },
+    {
+      "label": "beacon.transferOwnership(safe)",
+      "hash": "0x7d899fac0c389911066c2928ade6d0d45e215b7560151ce628915651961d37a2",
+      "gasUsed": "28596",
+      "gasPrice": "20184000",
+      "costWei": "577181664000"
+    }
+  ]
+}

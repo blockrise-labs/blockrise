@@ -1,4 +1,5 @@
 import { defineChain } from "viem";
+import mainnetDeployment from "./generated/deployment.robinhood.json";
 import testnetDeployment from "./generated/deployment.robinhoodTestnet.json";
 
 export type NetworkKey = "testnet" | "mainnet";
@@ -66,7 +67,7 @@ export const NETWORKS: Record<NetworkKey, NetworkConfig> = {
     explorer: "https://robinhoodchain.blockscout.com",
     btcNetwork: "mainnet",
     btcExplorer: "https://mempool.space",
-    deployment: null,
+    deployment: mainnetDeployment as unknown as Deployment,
     dexLabel: "Uniswap V2",
   },
 };
