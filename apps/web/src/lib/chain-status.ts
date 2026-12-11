@@ -29,10 +29,16 @@ export type ContractRow = {
 
 async function isVerified(address: string): Promise<boolean | null> {
   return cached(`verified:${address}`, 10 * 60_000, async () => {
-    const r = await fetch(`${NET.explorer}/api/v2/smart-contracts/${address}`, { signal: AbortSignal.timeout(8000), cache: "no-store" });
-    if (!r.ok) return false;
-    const j = (await r.json()) as { is_verified?: boolean };
-    return Boolean(j.is_verified);
+    const r = await fetch(`${NET.explorer}/api/v2/smart-contracts/${address}`, { signal: AbortSignal.timeout(8000), cache: "no-store" }).catch(() => null);
+    if (r?.ok) {
+      const j = (await r.json()) as { is_verified?: boolean };
+      if (j.is_verified) return true;
+    }
+    // The mainnet explorer API sits behind a key/bot wall; Blockscout imports Sourcify matches, so Sourcify is the same source of truth.
+    const s = await fetch(`https://sourcify.dev/server/v2/contract/${NET.chain.id}/${address}`, { signal: AbortSignal.timeout(8000), cache: "no-store" });
+    if (!s.ok) return false;
+    const m = ((await s.json()) as { match?: string | null }).match;
+    return m === "match" || m === "exact_match";
   }).catch(() => null);
 }
 
