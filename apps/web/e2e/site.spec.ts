@@ -7,7 +7,14 @@ const PAGES = [
   ["/reserves", /counted against Bitcoin/],
   ["/bridge", /Move Runes between Bitcoin/],
   ["/docs", /How Blockrise works/],
+  ["/swap", /Swap graduated Runes/],
+  ["/account", /Your Blockrise/],
+  ["/fees", /Where every fee goes/],
+  ["/status", /System status/],
 ] as const;
+
+// Project wallets (deployer, Safe owner, Safe, retired deployer) must never appear on the site.
+const WALLETS = /0x785C05543E7f413e1d05C30ACd9EE8C15fF90C88|0xd2645B7eA6657bF742B99B38fD2eAce1380a7f9C|0x16e51706bA124252e374ec3da30a2D86B7FE58fE|0xB58dE05CC819F7B04ca611F23e4be9E4be0C23f9/i;
 
 for (const [path, heading] of PAGES) {
   test(`renders ${path} without errors`, async ({ page }) => {
@@ -20,6 +27,7 @@ for (const [path, heading] of PAGES) {
     // No zero placeholders or dash fillers in rendered data.
     const body = await page.locator("main").innerText();
     expect(body).not.toMatch(/\bNaN\b|undefined|\[object Object\]/);
+    expect(await page.content()).not.toMatch(WALLETS);
     expect(errors).toEqual([]);
   });
 }
@@ -30,7 +38,7 @@ test("landing lists every contract with explorer links", async ({ page }) => {
     await expect(page.locator("#contracts").getByText(name, { exact: true })).toBeVisible();
   }
   await expect(page.locator('#contracts a[href*="/address/0x"]').first()).toBeVisible();
-  await expect(page.locator("body")).not.toContainText(/0xB58dE05CC819F7B04ca611F23e4be9E4be0C23f9/i);
+  await expect(page.locator("body")).not.toContainText(WALLETS);
   await expect(page.locator('a[href*="github.com"]')).toHaveCount(0);
 });
 
