@@ -10,9 +10,10 @@ export function db() {
 /** Converts Prisma rows (Decimal, BigInt, Date) into plain JSON-safe values for client components. */
 export function plain<T>(v: T): Plain<T> {
   return JSON.parse(
-    JSON.stringify(v, (_k, x) => {
+    JSON.stringify(v, function (k, x) {
+      const raw = this[k]; // the value before toJSON: Decimal#toJSON goes exponential from 1e21, which BigInt rejects
       if (typeof x === "bigint") return x.toString();
-      if (x && typeof x === "object" && typeof x.toFixed === "function" && typeof x.d === "object") return x.toFixed(0);
+      if (raw && typeof raw === "object" && typeof raw.toFixed === "function" && typeof raw.d === "object") return raw.toFixed(0);
       return x;
     }),
   );
