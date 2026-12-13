@@ -64,7 +64,7 @@ export default async function TokenPage({ params }: Props) {
           {logo ? (
             <img src={logo} alt={`${m.ticker} logo`} className="size-14 rounded-xl border border-line object-cover" />
           ) : (
-            <span className="grid size-14 place-items-center rounded-xl border border-line bg-raised font-mono text-sm text-btc-ink">{m.ticker.slice(0, 4)}</span>
+            <span className="grid size-14 place-items-center rounded-xl border border-line bg-raised font-mono text-sm text-btc-ink">{m.ticker.slice(0, 3)}</span>
           )}
           <div className="min-w-0">
             <h1 className="text-[28px] leading-tight font-medium tracking-[-0.02em] text-fg sm:text-[34px]">{m.spacedRune}</h1>
