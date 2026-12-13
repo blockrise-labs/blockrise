@@ -18,8 +18,8 @@ const display = Kode_Mono({ subsets: ["latin"], variable: "--font-display-face",
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: { default: `Blockrise${IS_TESTNET ? " Testnet" : ""} · Born on Bitcoin. Built to rise.`, template: "%s · Blockrise" },
-  description: "Launch Bitcoin Runes. Trade reserve-backed markets on Robinhood Chain.",
-  openGraph: { title: "Blockrise · Born on Bitcoin. Built to rise.", description: "Launch Bitcoin Runes. Trade reserve-backed markets on Robinhood Chain.", images: ["/og.jpg"], type: "website" },
+  description: "Launch Bitcoin Runes. Trade them on Robinhood Chain.",
+  openGraph: { title: "Blockrise · Born on Bitcoin. Built to rise.", description: "Launch Bitcoin Runes. Trade them on Robinhood Chain.", images: ["/og.jpg"], type: "website" },
   twitter: { card: "summary_large_image", site: "@BlockRiseTech", images: ["/og.jpg"] },
   icons: { icon: "/icon.svg", apple: "/logo-512.jpg" },
 };

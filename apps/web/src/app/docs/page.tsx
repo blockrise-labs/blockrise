@@ -33,7 +33,7 @@ export default async function DocsPage() {
   return (
     <Shell>
       <PageHead crumb="Docs" title="How Blockrise works">
-        A Rune is born on Bitcoin. A reserve-backed ERC-20 of it trades on {NET.chain.name}. This page covers each step, its parameters and the contracts behind it.
+        A Rune is born on Bitcoin. An ERC-20 twin of it trades on {NET.chain.name}. This page covers each step, its parameters and the contracts behind it.
       </PageHead>
       <div className="mt-10 grid gap-10 lg:grid-cols-[220px_1fr] xl:grid-cols-[220px_minmax(0,1fr)_340px]">
         <nav className="hidden lg:block" aria-label="On this page">
