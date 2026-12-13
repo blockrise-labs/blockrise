@@ -13,15 +13,15 @@ export type Feature = {
 };
 
 const testnetLive = { testnet: "Live", mainnet: "Planned" } as const;
-// Running on mainnet without a first etching; flip the rest after the first mainnet launch goes live.
+// Deployed and usable on mainnet; the rest flip as their mainnet pieces ship.
 const bothLive = { testnet: "Live", mainnet: "Live" } as const;
 
 export const FEATURES: Feature[] = [
   { id: "launch-form", version: "V1.0 Genesis", title: "Rune launch form", detail: "Name, ticker, supply, divisibility and symbol, validated against the live Runes unlock schedule.", href: "/launch", status: bothLive },
-  { id: "etching", version: "V1.0 Genesis", title: "Bitcoin etching with live confirmations", detail: "Commit and reveal transactions tracked block by block, with txids at every step.", href: "/launch", status: testnetLive },
-  { id: "reserve-gate", version: "V1.0 Genesis", title: "Reserve check before activation", detail: "The ERC-20 activates only after the full premine is indexed in custody.", href: "/reserves", status: testnetLive },
-  { id: "erc20", version: "V1.0 Genesis", title: "Reserve-capped ERC-20 on Robinhood Chain", detail: "BlockriseLaunchpad refuses any mint that would push supply past the attested reserve.", href: "/reserves", status: testnetLive },
-  { id: "failsafe", version: "V1.0 Genesis", title: "Failed launch and reorg handling", detail: "Unfunded commits expire and refund; confirmations that drop out of the chain roll the launch back.", href: "/launch", status: testnetLive },
+  { id: "etching", version: "V1.0 Genesis", title: "Bitcoin etching with live confirmations", detail: "Commit and reveal transactions tracked block by block, with txids at every step.", href: "/launch", status: bothLive },
+  { id: "reserve-gate", version: "V1.0 Genesis", title: "Reserve check before activation", detail: "The ERC-20 activates only after the full premine is indexed in custody.", href: "/reserves", status: bothLive },
+  { id: "erc20", version: "V1.0 Genesis", title: "Reserve-capped ERC-20 on Robinhood Chain", detail: "BlockriseLaunchpad refuses any mint that would push supply past the attested reserve.", href: "/reserves", status: bothLive },
+  { id: "failsafe", version: "V1.0 Genesis", title: "Failed launch and reorg handling", detail: "Unfunded commits expire and refund; confirmations that drop out of the chain roll the launch back.", href: "/launch", status: bothLive },
   { id: "explore", version: "V2.0 Curve", title: "Explore Markets", detail: "Every Rune market with curve progress, price and status, indexed from chain events.", href: "/markets", status: bothLive },
   { id: "token-page", version: "V2.0 Curve", title: "Token pages", detail: "Price chart from indexed trades, curve progress and proof links on both chains.", href: "/markets", status: testnetLive },
   { id: "curve-trade", version: "V2.0 Curve", title: "WETH bonding-curve trading", detail: "Buy with ETH or WETH, sell to WETH or ETH, with quote, slippage, price impact and quote expiry.", href: "/markets", status: testnetLive },
