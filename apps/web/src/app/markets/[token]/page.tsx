@@ -107,12 +107,12 @@ export default async function TokenPage({ params }: Props) {
               <Meta className={m.status === "GRADUATED" ? "text-rh-ink" : ""}>{m.status === "GRADUATED" ? "Graduated to Uniswap V2" : m.status === "GRADUATING" ? "Target reached · graduation pending" : "On curve"}</Meta>
             </div>
             <div className="mt-4 mb-2 flex justify-between">
-              <Meta className="num">{m.status === "GRADUATED" ? `${fmtEth(m.target)} WETH raised` : `${fmtEth(m.realWeth)} of ${fmtEth(m.target)} WETH`}</Meta>
+              <Meta className="num">{m.status === "GRADUATED" ? `${fmtEth(m.target)} WETH raised` : `${fmtTokens(toBig(m.curveTokens) - toBig(m.tokensLeft))} of ${fmtTokens(m.curveTokens)} ${m.ticker} sold`}</Meta>
               <Meta className="num">{pct.toFixed(2)}%</Meta>
             </div>
             <Progress value={pct} label="Curve progress" />
             <div className="mt-5 grid grid-cols-2 gap-4 border-t border-line pt-4 sm:grid-cols-4">
-              <Stat k="On curve" v={`${fmtTokens(m.curveTokens)} ${m.ticker}`} />
+              <Stat k="WETH raised" v={m.status === "GRADUATED" ? fmtEth(m.target) : `${fmtEth(m.realWeth)} of ${fmtEth(m.target)}`} />
               <Stat k="Left to sell" v={m.status === "GRADUATED" ? "Sold out" : `${fmtTokens(m.tokensLeft)}`} />
               <Stat k="Reserved for LP" v={`${fmtTokens(m.lpTokens)}`} />
               <Stat k="Fee" v={`${(DEPLOYMENT?.feeBps ?? 100) / 100}% per trade`} />

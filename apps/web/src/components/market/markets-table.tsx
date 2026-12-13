@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { Search } from "lucide-react";
 import { progressBps } from "@blockrise/shared";
 import type { MarketRow } from "@/lib/data";
-import { fmtEth, fmtInt, fmtPrice, fmtUsd, marketCapWei, timeAgo } from "@/lib/format";
+import { fmtEth, fmtInt, fmtPrice, fmtTokens, fmtUsd, marketCapWei, timeAgo, toBig } from "@/lib/format";
 import { marketState } from "@/lib/market-state";
 import { Meta, Progress, cx } from "../ui/primitives";
 
@@ -89,7 +89,7 @@ export function MarketsTable({ markets, ethUsd }: { markets: MarketRow[]; ethUsd
                 </div>
                 <div className="col-span-2 md:col-span-1">
                   <div className="mb-1.5 flex justify-between">
-                    <Meta>{m.status === "GRADUATED" ? "Migrated to Uniswap V2" : `${fmtEth(m.realWeth)} / ${fmtEth(m.target)}`}</Meta>
+                    <Meta>{m.status === "GRADUATED" ? "Migrated to Uniswap V2" : `${fmtTokens(toBig(m.curveTokens) - toBig(m.tokensLeft))} / ${fmtTokens(m.curveTokens)} sold`}</Meta>
                     <Meta className="num">{pct.toFixed(2)}%</Meta>
                   </div>
                   <Progress value={pct} label={`${m.ticker} curve progress`} />
