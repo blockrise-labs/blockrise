@@ -93,9 +93,10 @@ export default async function Home() {
 
   return (
     <>
-      {/* 01 Hero: the Rune block inside Bitcoin plasma */}
+      {/* 01 Hero: the Blockrise sigil inside its rune rings */}
       <section id="etch" data-theme="dark" className="hero-space relative -mt-16 overflow-hidden bg-bg pt-16 lg:-mt-[72px] lg:pt-[72px]">
         <HeroStage
+          runes={markets.map((m) => m.spacedRune)}
           footer={
             TOKEN_CA ? (
               <div className="flex flex-wrap items-center gap-3">

@@ -1,10 +1,11 @@
 "use client";
 import { ArrowRight, Check, CircleDashed, Download, LoaderCircle } from "lucide-react";
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { SpaceBackdrop } from "../space-backdrop";
-import { HeroScene, PlasmaFallback, useHeroMode } from "./hero-visual";
-import { RuneBlock } from "../landing/rune-block";
+import { FUTHARK, glyphPath } from "./futhark";
+import { HeroScene, useHeroMode } from "./hero-visual";
+import { Mark } from "../ui/mark";
 import { Button, HudNotes, cx } from "../ui/primitives";
 import { Scramble } from "../ui/scramble";
 import { XLogo } from "../ui/x-logo";
@@ -71,8 +72,8 @@ function Caption({ className }: { className: string }) {
   );
 }
 
-/** The hero: a Rune block forged inside Bitcoin plasma. Type a name, watch it cut into the block, etch it, post it. */
-export function HeroStage({ footer }: { footer?: ReactNode }) {
+/** The hero: the Blockrise sigil inside its rune rings. Type a name, watch it set into the seal, etch it, post it. */
+export function HeroStage({ footer, runes = [] }: { footer?: ReactNode; runes?: string[] }) {
   const { mode, live, onReady, onFallback } = useHeroMode();
   const stage = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
@@ -91,7 +92,8 @@ export function HeroStage({ footer }: { footer?: ReactNode }) {
     return () => io.disconnect();
   }, []);
   const demo = useDemoName(!raw && onScreen); // the typing re-renders the hero, so it rests while the hero is scrolled away
-  const shown = name || demo.full; // the block always carries a whole, legible name; the input types the demo
+  const shown = name || demo.full; // the seal always carries a whole, legible name; the input types the demo
+  const ring = useMemo(() => [...new Set([...runes, ...IDEAS])], [runes]); // live markets first, the example names keep the ring full
 
   useEffect(() => {
     nameRef.current = name;
@@ -128,11 +130,10 @@ export function HeroStage({ footer }: { footer?: ReactNode }) {
   return (
     <>
       <SpaceBackdrop local />
-      <div className="absolute inset-0 [mask-image:linear-gradient(to_bottom,#000_70%,transparent)]" aria-hidden>
-        <PlasmaFallback className={cx("transition-opacity duration-1000", live && "opacity-0")} />
+      <div className="absolute inset-0 [mask-image:linear-gradient(to_bottom,#000_86%,transparent)]" aria-hidden>
         {mode === "3d" && (
           <div className={cx("absolute inset-0 transition-opacity duration-1000 ease-out-soft", live ? "opacity-100" : "opacity-0")}>
-            <HeroScene anchor={stage} name={shown} etchKey={etchKey} onTap={etch} onReady={onReady} onFallback={onFallback} />
+            <HeroScene anchor={stage} name={shown} runes={ring} etchKey={etchKey} onTap={etch} onReady={onReady} onFallback={onFallback} />
           </div>
         )}
       </div>
@@ -152,10 +153,10 @@ export function HeroStage({ footer }: { footer?: ReactNode }) {
           </h1>
         </div>
 
-        {/* The stage the 3D orb and block are framed in; in flow on phones, floating center-right on desktop */}
-        <div ref={stage} className="relative mt-4 h-[38svh] min-h-[260px] lg:absolute lg:top-[16%] lg:right-[24%] lg:bottom-[14%] lg:left-[30%] lg:mt-0 lg:h-auto">
-          <DomStage hidden={live} name={shown} etchKey={etchKey} etched={etched} onTap={etch} />
-          <p className="label absolute -bottom-2 left-1/2 hidden -translate-x-1/2 text-[11px] whitespace-nowrap text-fg-3 lg:block">[ tap the block to etch · drag to spin ]</p>
+        {/* The stage the sigil is framed in; in flow on phones, floating centre-right on desktop */}
+        <div ref={stage} className="relative mt-4 h-[38svh] min-h-[260px] lg:absolute lg:top-[29%] lg:right-[32%] lg:bottom-[9%] lg:left-[29%] lg:mt-0 lg:h-auto">
+          <SigilFallback hidden={live} name={shown} runes={ring} etched={etched} onTap={etch} />
+          <p className="label absolute -bottom-2 left-1/2 hidden -translate-x-1/2 text-[11px] whitespace-nowrap text-fg-3 lg:block">[ tap the mark to etch · drag to spin the rings ]</p>
         </div>
 
         <div className="mt-auto grid items-end gap-10 lg:grid-cols-[1fr_minmax(0,500px)]">
@@ -237,12 +238,44 @@ export function HeroStage({ footer }: { footer?: ReactNode }) {
   );
 }
 
-/** Same composition without WebGL: the CSS block at the heart of the CSS plasma. */
-function DomStage({ hidden, name, etchKey, etched, onTap }: { hidden: boolean; name: string; etchKey: number; etched: boolean; onTap: () => void }) {
+/** Same composition without WebGL: the mark, its seal and the rune rings in SVG; the rings turn with CSS. */
+function SigilFallback({ hidden, name, runes, etched, onTap }: { hidden: boolean; name: string; runes: string[]; etched: boolean; onTap: () => void }) {
+  const id = useId();
+  const names = Array(4).fill(runes.join("  ◆  ")).join("  ◆  "); // longer than the ring; the path clips the rest
   return (
-    <div className={cx("absolute inset-0 grid place-items-center transition-opacity duration-700 ease-out-soft", hidden && "opacity-0")} aria-hidden>
-      <div className={cx("w-[min(44vw,210px)] lg:w-[min(16vw,250px)]", !hidden && "pointer-events-auto")} onClick={onTap}>
-        <RuneBlock name={name} placeholder={name} sweep={etchKey} etched={etched} />
+    <div className={cx("absolute inset-0 grid place-items-center transition-opacity duration-700 ease-out-soft [container-type:size]", hidden && "opacity-0")} aria-hidden>
+      <div className={cx("relative size-[min(100cqw,100cqh)]", !hidden && "pointer-events-auto cursor-pointer")} onClick={onTap}>
+        <div className="absolute inset-[14%] rounded-full bg-[radial-gradient(closest-side,rgba(244,104,6,0.32),transparent)]" />
+        <svg viewBox="-100 -100 200 200" className="absolute inset-0 size-full overflow-visible">
+          <defs>
+            <path id={`${id}top`} d="M-68 0A68 68 0 0 1 68 0" />
+            <path id={`${id}low`} d="M-68 0A68 68 0 0 0 68 0" />
+            <path id={`${id}ring`} d="M0 -119A119 119 0 1 1 0 119A119 119 0 1 1 0 -119" />
+          </defs>
+          <g className="motion-safe:animate-[spin-slow_120s_linear_infinite]">
+            <circle r="81.8" fill="none" stroke="rgba(244,104,6,0.6)" strokeWidth="0.55" />
+            <circle r="98.6" fill="none" stroke="rgba(244,104,6,0.6)" strokeWidth="0.55" />
+            {FUTHARK.map((f, i) => (
+              <path key={f.name} transform={`rotate(${i * 15}) translate(0 -91)`} d={glyphPath(f.strokes, 10.9)} fill="none" stroke="rgba(255,186,124,0.95)" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" />
+            ))}
+          </g>
+          <g transform="rotate(-45) scale(1 0.52)">
+            <text className="motion-safe:animate-[spin-slow_200s_linear_infinite_reverse] font-mono" fontSize="4.5" fill="rgba(242,234,217,0.7)">
+              <textPath href={`#${id}ring`}>{names}</textPath>
+            </text>
+          </g>
+          <text className="font-display" fontSize="6" letterSpacing="3" fill="rgba(242,234,217,0.92)" dominantBaseline="middle">
+            <textPath href={`#${id}top`} startOffset="50%" textAnchor="middle">
+              BLOCKRISE
+            </textPath>
+          </text>
+          <text className={cx("font-display transition-[fill] duration-500", etched ? "fill-[#ffd6aa]" : "fill-[#ffd6aa]/60")} fontSize={Math.min(7.7, 170 / name.length)} letterSpacing="0.6" dominantBaseline="middle">
+            <textPath href={`#${id}low`} startOffset="50%" textAnchor="middle">
+              {name}
+            </textPath>
+          </text>
+        </svg>
+        <Mark className="absolute inset-[27.85%] size-[44.3%]" />
       </div>
     </div>
   );
