@@ -380,7 +380,7 @@ export default async function Home() {
           <div>
             <p className="text-[15px] text-fg">Custody and signing, in plain words</p>
             <p className="mt-2 max-w-3xl text-sm leading-6 text-fg-2">
-              One Blockrise key controls the custody addresses on Bitcoin and holds the attester role on Robinhood Chain. It signs etching reveals, releases and reserve attestations. It cannot mint past the reserve, and every action it takes is a public transaction listed on the reserves dashboard. Moving custody to a multi-signer set is on the roadmap.
+              Two keys, split by power. The operator key controls the custody addresses on Bitcoin and holds the attester role on Robinhood Chain: it signs etching reveals, releases and reserve attestations, and the contract stops it from minting past the reserve. The Blockrise Safe holds everything that changes the rules: contract upgrades, pause, fee parameters and the protocol fee stream. Every action either key takes is a public transaction listed on the reserves dashboard. Moving Bitcoin custody to a multi-signer set is on the roadmap.
             </p>
           </div>
         </Panel>
