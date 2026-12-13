@@ -47,14 +47,19 @@ export function Header() {
             <span className="text-[19px] font-semibold tracking-[-0.02em] text-fg">Blockrise</span>
             {IS_TESTNET && <span className="label rounded-[4px] border border-line-2 px-1.5 py-0.5 text-[11px] text-fg-3">testnet</span>}
           </Link>
-          <nav className="hidden items-center gap-1 lg:flex" aria-label="Primary">
+          <nav className="hidden items-center gap-1 xl:flex" aria-label="Primary">
             {LINKS.map((l) => {
               const active = path === l.href || path.startsWith(`${l.href}/`);
               return (
-                <Link key={l.href} href={l.href} className={cx("group relative px-3 py-2 text-sm transition-colors duration-150", active ? "text-fg" : "text-fg-2 hover:text-fg")}>
+                <Link key={l.href} href={l.href} className={cx("group relative inline-flex items-center gap-0.5 px-2.5 py-2 text-sm transition-colors duration-150", active ? "text-fg" : "text-fg-2 hover:text-fg")}>
                   {active && <span className="glow-dot absolute top-1/2 left-0.5 size-1 -translate-y-1/2" />}
                   {l.label}
-                  <span className={cx("absolute inset-x-3 bottom-1 h-px origin-left bg-btc transition-transform duration-300 ease-out-soft", active ? "scale-x-100" : "scale-x-0 group-hover:scale-x-100")} />
+                  <ArrowUpRight
+                    aria-hidden
+                    strokeWidth={1.5}
+                    className={cx("size-3.5 transition-[transform,color] duration-300 ease-out-soft group-hover:translate-x-0.5 group-hover:-translate-y-0.5", active ? "text-btc" : "text-fg-3 group-hover:text-btc")}
+                  />
+                  <span className={cx("absolute inset-x-2.5 bottom-1 h-px origin-left bg-btc transition-transform duration-300 ease-out-soft", active ? "scale-x-100" : "scale-x-0 group-hover:scale-x-100")} />
                 </Link>
               );
             })}
@@ -67,7 +72,7 @@ export function Header() {
             <div className="hidden sm:block">
               <WalletButton />
             </div>
-            <Link href="/launch" className="sheen hidden h-10 items-center rounded-md bg-btc px-4 text-sm font-semibold text-[#150a02] transition-[box-shadow,filter] duration-200 hover:shadow-[0_0_28px_-6px_rgba(244,104,6,0.9)] md:inline-flex">
+            <Link href="/launch" className="sheen hidden h-10 items-center rounded-md bg-btc px-4 text-sm font-semibold whitespace-nowrap text-[#150a02] transition-[box-shadow,filter] duration-200 hover:shadow-[0_0_28px_-6px_rgba(244,104,6,0.9)] md:inline-flex">
               Launch App
             </Link>
             <MenuKey open={open} onClick={() => setOpen((o) => !o)} />
