@@ -4,24 +4,24 @@ import { useMemo, useState } from "react";
 import { Search } from "lucide-react";
 import { progressBps } from "@blockrise/shared";
 import type { MarketRow } from "@/lib/data";
-import { fmtEth, fmtInt, fmtPrice, timeAgo } from "@/lib/format";
+import { fmtEth, fmtInt, fmtPrice, fmtUsd, marketCapWei, timeAgo } from "@/lib/format";
 import { marketState } from "@/lib/market-state";
 import { Meta, Progress, cx } from "../ui/primitives";
 
-const SORTS = { progress: "Curve progress", volume: "Volume", newest: "Newest" } as const;
+const SORTS = { progress: "Curve progress", mcap: "Market cap", volume: "Volume", newest: "Newest" } as const;
 const STATUS_LABEL = { TRADING: "On curve", GRADUATING: "Graduating", GRADUATED: "Graduated" } as const;
 
-export function MarketsTable({ markets }: { markets: MarketRow[] }) {
+export function MarketsTable({ markets, ethUsd }: { markets: MarketRow[]; ethUsd: number | null }) {
   const [q, setQ] = useState("");
   const [sort, setSort] = useState<keyof typeof SORTS>("progress");
   const [status, setStatus] = useState<"ALL" | MarketRow["status"]>("ALL");
   const rows = useMemo(() => {
     const term = q.trim().toLowerCase();
     return markets
-      .map((m) => ({ m, pct: m.status === "GRADUATED" ? 100 : Number(progressBps(marketState(m))) / 100 }))
+      .map((m) => ({ m, pct: m.status === "GRADUATED" ? 100 : Number(progressBps(marketState(m))) / 100, mcap: marketCapWei(m.lastPrice, m.totalSupply) }))
       .filter(({ m }) => (status === "ALL" || m.status === status) && (!term || `${m.spacedRune} ${m.ticker} ${m.runeId} ${m.token}`.toLowerCase().includes(term)))
       .sort((a, b) =>
-        sort === "progress" ? b.pct - a.pct : sort === "volume" ? Number(BigInt(b.m.volumeWeth) - BigInt(a.m.volumeWeth)) : new Date(b.m.createdAt).getTime() - new Date(a.m.createdAt).getTime(),
+        sort === "progress" ? b.pct - a.pct : sort === "mcap" ? Number(b.mcap - a.mcap) : sort === "volume" ? Number(BigInt(b.m.volumeWeth) - BigInt(a.m.volumeWeth)) : new Date(b.m.createdAt).getTime() - new Date(a.m.createdAt).getTime(),
       );
   }, [markets, q, sort, status]);
 
@@ -48,18 +48,18 @@ export function MarketsTable({ markets }: { markets: MarketRow[] }) {
       </div>
 
       <div className="mt-4 overflow-hidden rounded-xl border border-line bg-surface">
-        <div className="hidden grid-cols-[1.6fr_1fr_1fr_1.4fr_0.8fr] gap-4 border-b border-line px-5 py-3 md:grid">
-          {["Rune", "Price · WETH", "Volume · WETH", "Curve progress", "Status"].map((h, i) => (
-            <Meta key={h} className={i > 0 && i < 3 ? "text-right" : i === 4 ? "text-right" : ""}>
+        <div className="hidden grid-cols-[1.6fr_1fr_1fr_1fr_1.4fr_0.8fr] gap-4 border-b border-line px-5 py-3 md:grid">
+          {["Rune", "Price · WETH", "Market cap · WETH", "Volume · WETH", "Curve progress", "Status"].map((h, i) => (
+            <Meta key={h} className={i > 0 && i < 4 ? "text-right" : i === 5 ? "text-right" : ""}>
               {h}
             </Meta>
           ))}
         </div>
         {rows.length === 0 && <p className="px-5 py-10 text-center text-sm text-fg-3">No market matches that filter</p>}
         <ul className="divide-y divide-line">
-          {rows.map(({ m, pct }) => (
+          {rows.map(({ m, pct, mcap }) => (
             <li key={m.token}>
-              <Link href={`/markets/${m.token}`} className="grid grid-cols-2 gap-4 px-5 py-4 transition-colors duration-150 hover:bg-raised/50 md:grid-cols-[1.6fr_1fr_1fr_1.4fr_0.8fr] md:items-center">
+              <Link href={`/markets/${m.token}`} className="grid grid-cols-2 gap-4 px-5 py-4 transition-colors duration-150 hover:bg-raised/50 md:grid-cols-[1.6fr_1fr_1fr_1fr_1.4fr_0.8fr] md:items-center">
                 <div className="col-span-2 flex items-center gap-3 md:col-span-1">
                   {m.logo ? (
                     <img src={m.logo} alt="" className="size-9 shrink-0 rounded-lg border border-line object-cover" />
@@ -78,6 +78,11 @@ export function MarketsTable({ markets }: { markets: MarketRow[] }) {
                   <p className="num font-mono text-sm text-fg">{fmtPrice(m.lastPrice)}</p>
                 </div>
                 <div className="text-right">
+                  <Meta className="md:hidden">Market cap</Meta>
+                  <p className="num font-mono text-sm text-fg">{fmtEth(mcap)}</p>
+                  {ethUsd !== null && <Meta className="num">≈{fmtUsd((Number(mcap) / 1e18) * ethUsd)}</Meta>}
+                </div>
+                <div className="md:text-right">
                   <Meta className="md:hidden">Volume</Meta>
                   <p className="num font-mono text-sm text-fg-2">{BigInt(m.volumeWeth) > 0n ? fmtEth(m.volumeWeth) : "Opening"}</p>
                   <Meta>{m.tradeCount ? `${fmtInt(m.tradeCount)} trades` : "First trade pending"}</Meta>

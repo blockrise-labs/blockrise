@@ -12,12 +12,12 @@ import { Shell } from "@/components/page-head";
 import { AddressChip } from "@/components/ui/address";
 import { Meta, Panel, Progress, cx } from "@/components/ui/primitives";
 import { attestations, getMarket, getTrades, launchForToken, latestReserveChecks } from "@/lib/data";
-import { fmtEth, fmtInt, fmtPrice, fmtTokens, shortHash, timeAgo, toBig } from "@/lib/format";
+import { fmtEth, fmtInt, fmtPrice, fmtTokens, fmtUsd, marketCapWei, shortHash, timeAgo, toBig } from "@/lib/format";
 import { marketState } from "@/lib/market-state";
 import { logoUrl } from "@/lib/media";
 import { DEPLOYMENT, NET } from "@/lib/network";
 import { isProjectWallet } from "@/lib/env";
-import { btcPerEth, satsPerToken } from "@/lib/price";
+import { btcPerEth, ethUsd, satsPerToken } from "@/lib/price";
 
 export const dynamic = "force-dynamic";
 type Props = { params: Promise<{ token: string }> };
@@ -34,7 +34,9 @@ export default async function TokenPage({ params }: Props) {
   const m = await getMarket(token);
   if (!m) notFound();
   const [trades, atts, launch, checks, rate] = await Promise.all([getTrades(m.token, 500), attestations(m.token, 10), launchForToken(m.token), latestReserveChecks(), btcPerEth()]);
+  const usd = await ethUsd(); // same cached feed as btcPerEth, no extra request
   const sats = satsPerToken(m.lastPrice, rate);
+  const mcap = marketCapWei(m.lastPrice, m.totalSupply);
   const logo = logoUrl(launch?.logo);
   const lifecycle: { label: string; at: string | Date; href?: string }[] = [
     ...(launch?.events ?? []).map((e) => ({ label: e.note, at: e.createdAt, href: e.ref && /^[0-9a-f]{64}$/i.test(e.ref) ? `${NET.btcExplorer}/tx/${e.ref}` : e.ref?.startsWith("0x") ? `${NET.explorer}/tx/${e.ref}` : undefined })),
@@ -80,9 +82,10 @@ export default async function TokenPage({ params }: Props) {
             )}
           </div>
         </div>
-        <dl className="grid grid-cols-2 gap-x-8 gap-y-4 sm:grid-cols-4">
+        <dl className="grid grid-cols-2 gap-x-8 gap-y-4 sm:grid-cols-3 xl:grid-cols-5">
           {[
             ["Price · WETH", sats ? `${fmtPrice(m.lastPrice)} · ≈${sats} sats` : fmtPrice(m.lastPrice)],
+            ["Market cap · WETH", usd ? `${fmtEth(mcap)} · ≈${fmtUsd(toNum(mcap) * usd)}` : fmtEth(mcap)],
             ["Volume · WETH", BigInt(m.volumeWeth) > 0n ? fmtEth(m.volumeWeth) : "Opening"],
             ["Trades", m.tradeCount ? fmtInt(m.tradeCount) : "First pending"],
             ["Supply", fmtTokens(m.totalSupply)],

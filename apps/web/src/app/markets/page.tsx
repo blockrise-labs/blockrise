@@ -8,13 +8,14 @@ import { ButtonLink, Meta, Panel } from "@/components/ui/primitives";
 import { activityFeed, listMarkets, recentLaunches } from "@/lib/data";
 import { fmtEth, fmtInt, timeAgo } from "@/lib/format";
 import { STATUS_COPY } from "@/lib/launch-status";
+import { ethUsd } from "@/lib/price";
 import { DEPLOYMENT, NET } from "@/lib/network";
 
 export const metadata: Metadata = { title: "Explore Markets" };
 export const dynamic = "force-dynamic";
 
 export default async function MarketsPage() {
-  const [markets, feed] = await Promise.all([listMarkets(), activityFeed(24).catch(() => [])]);
+  const [markets, feed, usd] = await Promise.all([listMarkets(), activityFeed(24).catch(() => []), ethUsd()]);
   const inFlight = markets.length ? [] : (await recentLaunches(6).catch(() => [])).filter((l) => !["EXPIRED", "FAILED", "REFUNDED"].includes(l.status)).slice(0, 4);
   const volume = markets.reduce((a, m) => a + BigInt(m.volumeWeth), 0n);
   const trades = markets.reduce((a, m) => a + m.tradeCount, 0);
@@ -47,7 +48,7 @@ export default async function MarketsPage() {
       </PageHead>
       {markets.length ? (
         <div className="space-y-4">
-          <MarketsTable markets={markets} />
+          <MarketsTable markets={markets} ethUsd={usd} />
           <ActivityFeed initial={feed} />
         </div>
       ) : (

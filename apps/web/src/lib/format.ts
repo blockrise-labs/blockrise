@@ -14,6 +14,16 @@ export function fmtEth(wei: bigint | string, digits = 6) {
   return fixed(n < 1 ? digits : 4).format(n);
 }
 
+/** Market cap in WETH wei: last price (wei per whole token) × total supply (18-decimal units). */
+export const marketCapWei = (lastPrice: bigint | string, totalSupply: bigint | string) => (toBig(lastPrice) * toBig(totalSupply)) / 10n ** 18n;
+
+/** USD amount for display; tiny values keep two significant digits instead of rounding to $0. */
+export function fmtUsd(n: number) {
+  if (n >= 1000) return `$${compact.format(n)}`;
+  if (n >= 1) return `$${fixed(2).format(n)}`;
+  return `$${Number(n.toPrecision(2))}`;
+}
+
 /** WETH price per whole token, shown in gwei-like precision when tiny. */
 export function fmtPrice(weiPerToken: bigint | string) {
   const n = Number(formatUnits(toBig(weiPerToken), 18));
