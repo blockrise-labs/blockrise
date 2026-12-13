@@ -35,11 +35,10 @@ loop("indexer", env.POLL_MS, async () => {
   await indexOnce(db, chain);
   await db.cursor.upsert({ where: { key: "worker:heartbeat" }, create: { key: "worker:heartbeat", block: Math.floor(Date.now() / 1000) }, update: { block: Math.floor(Date.now() / 1000) } });
 });
-loop("bitcoin", 30_000, async () => {
-  await processLaunches(ctx);
-  await processDeposits(ctx);
-  await processReleases(ctx);
-});
+// Separate loops so an index outage in one flow never stalls the others.
+loop("launches", 30_000, () => processLaunches(ctx));
+loop("deposits", 30_000, () => processDeposits(ctx));
+loop("releases", 30_000, () => processReleases(ctx));
 loop("keeper", 15_000, () => graduateReady(ctx));
 loop("reserves", 300_000, () => checkReserves(ctx));
 
