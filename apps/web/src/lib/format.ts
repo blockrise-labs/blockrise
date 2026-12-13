@@ -3,8 +3,8 @@ import { formatUnits } from "viem";
 const compact = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 2 });
 const fixed = (d: number) => new Intl.NumberFormat("en-US", { maximumFractionDigits: d, minimumFractionDigits: 0 });
 
-export const toBig = (v: string | bigint | { toFixed: (n: number) => string }) =>
-  typeof v === "bigint" ? v : BigInt(typeof v === "string" ? v : v.toFixed(0));
+export const toBig = (v: string | bigint | number | { toFixed: (n: number) => string }) =>
+  typeof v === "bigint" ? v : typeof v === "number" ? BigInt(Math.round(v)) : BigInt(typeof v === "string" ? v : v.toFixed(0)); // number.toFixed goes exponential from 1e21
 
 /** ETH-denominated amount with sensible precision for tiny testnet values. */
 export function fmtEth(wei: bigint | string, digits = 6) {
