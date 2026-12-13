@@ -61,7 +61,11 @@ export function MarketsTable({ markets }: { markets: MarketRow[] }) {
             <li key={m.token}>
               <Link href={`/markets/${m.token}`} className="grid grid-cols-2 gap-4 px-5 py-4 transition-colors duration-150 hover:bg-raised/50 md:grid-cols-[1.6fr_1fr_1fr_1.4fr_0.8fr] md:items-center">
                 <div className="col-span-2 flex items-center gap-3 md:col-span-1">
-                  <span className="grid size-9 shrink-0 place-items-center rounded-lg border border-line bg-raised font-mono text-xs text-btc-ink">{m.ticker.slice(0, 3)}</span>
+                  {m.logo ? (
+                    <img src={m.logo} alt="" className="size-9 shrink-0 rounded-lg border border-line object-cover" />
+                  ) : (
+                    <span className="grid size-9 shrink-0 place-items-center rounded-lg border border-line bg-raised font-mono text-xs text-btc-ink">{m.ticker.slice(0, 3)}</span>
+                  )}
                   <div className="min-w-0">
                     <p className="truncate text-sm text-fg">{m.spacedRune}</p>
                     <Meta>

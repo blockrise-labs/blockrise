@@ -1,10 +1,13 @@
 import "server-only";
 import { db, plain } from "./db";
 import { isProjectWallet } from "./env";
+import { logoUrl } from "./media";
 
 export async function listMarkets() {
   const rows = await db().market.findMany({ orderBy: [{ status: "asc" }, { volumeWeth: "desc" }, { createdAt: "desc" }] });
-  return plain(rows);
+  const launches = await db().launch.findMany({ where: { tokenAddress: { in: rows.map((r) => r.token) }, logo: { not: null } }, select: { tokenAddress: true, logo: true } });
+  const logos = new Map(launches.map((l) => [l.tokenAddress, logoUrl(l.logo)]));
+  return plain(rows.map((r) => ({ ...r, logo: logos.get(r.token) ?? null })));
 }
 export type MarketRow = Awaited<ReturnType<typeof listMarkets>>[number];
 
