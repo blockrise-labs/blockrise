@@ -14,11 +14,11 @@
   "contracts": {
     "BlockriseLaunchpad": {
       "proxy": "0x66C31A39E9B7DF007066E540F08A311A309BEb50",
-      "implementation": "0xAb62860e7f1ccD325a3Bfb701A3255667B83feeA"
+      "implementation": "0xC66ceC29bCd28d3D76834f719D4e495c07cD48d3"
     },
     "BlockriseCurve": {
       "proxy": "0xc77faffbE92DcC8320586cA78FB44bC3464e5246",
-      "implementation": "0xdef37A871B28eE90aD20d9b62cE55eCc0A9154bb"
+      "implementation": "0xdA4Eb7e1A2F7B57bCf90e51a58Af56936c4DEB6c"
     },
     "BlockriseRune": {
       "beacon": "0x8834E75d98539D6588Db8D964F26Adca639EB3d3",
@@ -61,6 +61,14 @@
       "gasUsed": "28596",
       "gasPrice": "20184000",
       "costWei": "577181664000"
+    },
+    {
+      "label": "V4 BlockriseLaunchpad upgradeToAndCall (Safe)",
+      "hash": "0xa8309b8564ce0edf8aa7c2d8b5a4960dafa8c86864277b9edd9e3798ac75d2c8"
+    },
+    {
+      "label": "V4 BlockriseCurve upgradeToAndCall (Safe)",
+      "hash": "0x53dc2a61bf33adda99a09e0461aec11d1bdd85578ab0b9c3f3585e4beded1898"
     }
   ]
 }
