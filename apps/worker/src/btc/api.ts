@@ -68,14 +68,18 @@ export function unisat(env: Env) {
     if (j.code !== 0) throw new Error(`unisat ${path}: ${j.msg}`);
     return (j.data ?? null) as z.infer<T> | null;
   };
+  // The index moves once per block; caching its height keeps the loops inside the daily API quota.
+  let height = { at: 0, value: 0 };
   return {
     indexedHeight: async () => (await call("/v1/indexer/blockchain/info", z.object({ blocks: z.number() })))?.blocks ?? 0,
-    runesHeight: async () =>
-      (await call("/v1/indexer/runes/info-list?start=0&limit=1", z.object({ height: z.number() })))?.height ?? 0,
-    runeByName: async (name: string) => {
-      const d = await call(`/v1/indexer/runes/info-list?rune=${encodeURIComponent(name)}&start=0&limit=1`, z.object({ detail: z.array(runeInfo) }));
-      return d?.detail.find((r) => r.rune === name) ?? null;
+    runesHeight: async () => {
+      if (Date.now() - height.at < 120_000) return height.value;
+      const value = (await call("/v1/indexer/runes/info-list?start=0&limit=1", z.object({ height: z.number() })))?.height ?? 0;
+      height = { at: Date.now(), value };
+      return value;
     },
+    // Exact lookup: the info-list search is fuzzy, so a top-1 hit can miss an existing exact name.
+    runeByName: async (name: string) => await call(`/v1/indexer/runes/${encodeURIComponent(name)}/info`, runeInfo),
     runeUtxos: async (address: string, runeId: string) =>
       (await call(`/v1/indexer/address/${address}/runes/${runeId}/utxo?start=0&limit=200`, z.object({ utxo: z.array(runeUtxo) })))?.utxo ?? [],
     outputRunes: async (txid: string, vout: number) =>

@@ -23,8 +23,9 @@ export async function btcTipStrict(): Promise<number> {
 /** Is the rune name already etched on Bitcoin (per the Runes index)? */
 export async function runeTaken(rune: string): Promise<boolean> {
   const headers: Record<string, string> = env().UNISAT_API_KEY ? { Authorization: `Bearer ${env().UNISAT_API_KEY}` } : {};
-  const r = await fetch(`${env().UNISAT_API}/v1/indexer/runes/info-list?rune=${encodeURIComponent(rune)}&start=0&limit=1`, { headers, signal: AbortSignal.timeout(10_000), cache: "no-store" });
-  const j = z.object({ code: z.number(), data: z.object({ detail: z.array(z.object({ rune: z.string() })) }).nullable().optional() }).parse(await r.json());
+  // Exact lookup: the info-list search is fuzzy, so a top-1 hit can miss an existing exact name.
+  const r = await fetch(`${env().UNISAT_API}/v1/indexer/runes/${encodeURIComponent(rune)}/info`, { headers, signal: AbortSignal.timeout(10_000), cache: "no-store" });
+  const j = z.object({ code: z.number(), data: z.object({ rune: z.string() }).nullable().optional() }).parse(await r.json());
   if (j.code !== 0) throw new Error("runes index unavailable");
-  return Boolean(j.data?.detail.some((d) => d.rune === rune));
+  return j.data?.rune === rune;
 }
