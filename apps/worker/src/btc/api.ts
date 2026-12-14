@@ -19,13 +19,31 @@ async function getJson(url: string, init?: RequestInit) {
   return r.json();
 }
 
+// Public Bitcoin APIs rate-limit per IP: start calls at least this far apart instead of in bursts.
+const SPACING_MS = 250;
+
 export function mempool(env: Env) {
   const base = env.MEMPOOL_API.replace(/\/$/, "");
+  let next = 0;
+  const getJsonSpaced = async (url: string) => {
+    const wait = next - Date.now();
+    next = Math.max(next, Date.now()) + SPACING_MS;
+    if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+    return getJson(url);
+  };
+  const seen = new Map<string, { at: number; value: Utxo[] }>();
   return {
     tipHeight: async () => Number(await (await fetch(`${base}/blocks/tip/height`, { signal: AbortSignal.timeout(20_000) })).text()),
-    utxos: async (address: string) => z.array(utxo).parse(await getJson(`${base}/address/${address}/utxo`)),
+    /** maxAgeMs > 0 reuses a recent answer: for addresses that are only being watched, not spent from. */
+    utxos: async (address: string, maxAgeMs = 0) => {
+      const hit = seen.get(address);
+      if (maxAgeMs && hit && Date.now() - hit.at < maxAgeMs) return hit.value;
+      const value = z.array(utxo).parse(await getJsonSpaced(`${base}/address/${address}/utxo`));
+      seen.set(address, { at: Date.now(), value });
+      return value;
+    },
     txStatus: async (txid: string) => {
-      const j = await getJson(`${base}/tx/${txid}/status`);
+      const j = await getJsonSpaced(`${base}/tx/${txid}/status`);
       return j ? txStatus.parse(j) : null;
     },
     blockHash: async (height: number) => (await (await fetch(`${base}/block-height/${height}`, { signal: AbortSignal.timeout(20_000) })).text()).trim(),

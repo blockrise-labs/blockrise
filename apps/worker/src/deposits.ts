@@ -15,7 +15,7 @@ export async function processDeposits(ctx: Ctx) {
   const indexed = await ctx.idx.runesHeight();
   for (const d of deposits) {
     try {
-      const utxos = await ctx.btc.utxos(d.depositAddress);
+      const utxos = await ctx.btc.utxos(d.depositAddress, 120_000);
       for (const u of utxos) {
         const id = `${u.txid}:${u.vout}`;
         const existing = d.credits.find((c) => c.id === id);
