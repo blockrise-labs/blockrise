@@ -59,6 +59,8 @@ const jobs = [
   [c.BlockriseLaunchpad.proxy, ozBuild, "ERC1967Proxy"],
   [c.BlockriseCurve.proxy, ozBuild, "ERC1967Proxy"],
   [c.BlockriseRune.beacon, ozBuild, "UpgradeableBeacon"],
+  // Rune tokens (BeaconProxy, compiled inside the launchpad build) passed as extra args.
+  ...process.argv.slice(3).map((a) => [a, buildFor("contracts/BlockriseLaunchpad.sol"), "BeaconProxy"]),
 ];
 for (const [a, b, n] of jobs) await verify(a, b, n);
 

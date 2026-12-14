@@ -10,7 +10,12 @@
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
     "testnet:verification": "node scripts/verification.mjs testnet",
-    "mainnet:verification": "node scripts/verification.mjs mainnet"
+    "mainnet:verification": "node scripts/verification.mjs mainnet",
+    "mainnet:v1:verification": "node scripts/verification.mjs mainnet",
+    "testnet:v2:verification": "node scripts/verification.mjs testnet v2",
+    "mainnet:v2:verification": "node scripts/verification.mjs mainnet v2",
+    "testnet:v3:verification": "node scripts/verification.mjs testnet v3",
+    "mainnet:v3:verification": "node scripts/verification.mjs mainnet v3"
   },
   "devDependencies": {
     "turbo": "^2.11.13",

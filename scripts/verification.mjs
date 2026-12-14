@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Blockrise contract verification board: checks every deployed contract on Blockscout and shows name, address and explorer link.
-// Usage: pnpm testnet:verification   (pass "mainnet" as the first argument for mainnet)
+// Usage: pnpm testnet:verification | pnpm mainnet:verification | pnpm mainnet:v1:verification | pnpm mainnet:v2:verification | pnpm mainnet:v3:verification
 import { readFileSync } from "node:fs";
 import { spawn } from "node:child_process";
 
@@ -9,6 +9,43 @@ const NETS = {
   mainnet: { file: "robinhood", label: "MAINNET", chain: "Robinhood Chain", explorer: "https://robinhoodchain.blockscout.com", site: "https://blockrise.tech" },
 };
 const net = NETS[process.argv[2] ?? "testnet"];
+// Release scope (2nd argument): only the contracts behind that release's features, each with the feature it powers.
+const SCOPES = {
+  v2: {
+    label: "V2.0 CURVE",
+    motto: "A market for every Rune",
+    powers: {
+      "BlockriseCurve|UUPS proxy": "Buy and sell on the WETH curve, quotes, fees, curve progress",
+      "BlockriseCurve|implementation": "Curve math behind every quote, slippage and price impact",
+      "BlockriseLaunchpad|UUPS proxy": "Reserve ledger read by Proof of Reserves and mismatch alerts",
+      "BlockriseLaunchpad|implementation": "Mint guard: supply never above the attested reserve",
+      "BlockriseRune|beacon": "One upgrade path for every Rune token traded on a curve",
+      "BlockriseRune|implementation": "ERC-20 template behind every market and token page",
+      "WETH|quote asset": "Quote asset for every curve: pay and receive in WETH",
+      "*|Rune token": "Live market in Explore Markets with its own token page",
+    },
+  },
+  v3: {
+    label: "V3.0 RISE",
+    motto: "Built to rise",
+    powers: {
+      "BlockriseLaunchpad|UUPS proxy": "Bridge in mints once per Bitcoin outpoint; bridge out burns and queues the release",
+      "BlockriseLaunchpad|implementation": "Release lifecycle: requestRelease, confirmRelease, refundRelease, reserve re-attested",
+      "BlockriseCurve|UUPS proxy": "Graduation: a finished curve moves into its Uniswap V2 pool, callable by anyone",
+      "BlockriseCurve|implementation": "Seeds the pool at the curve's closing price and sends the LP to the burn address",
+      "BlockriseRune|beacon": "One upgrade path for every bridged and graduated Rune token",
+      "BlockriseRune|implementation": "ERC-20 that mints on bridge in, burns on bridge out and unlocks at graduation",
+      "Blockrise Safe|admin multisig": "Two-key custody: the Safe owns upgrades, pause and fees; the operator signs Bitcoin moves",
+      "UniswapV2Factory|graduation DEX": "Creates the pool every graduated Rune moves into",
+      "WETH|quote asset": "Pool pair asset: graduated Runes trade against WETH",
+      "*|Rune token": "Bridgeable Rune ERC-20: Bitcoin deposits mint it, burns release the Runes",
+      "*|graduated pool": "Graduated liquidity at the curve's closing price, LP burned for good",
+    },
+  },
+};
+const scopeKey = process.argv[3];
+const scope = scopeKey ? SCOPES[scopeKey] : null;
+const powers = (c) => scope?.powers[`${c.name}|${c.role}`] ?? scope?.powers[`*|${c.role}`];
 const out = process.stdout;
 const tty = out.isTTY && process.stdin.isTTY && !process.env.CI;
 
@@ -76,6 +113,7 @@ async function intro() {
   write(logoRows(4, WORD.length).join("\n") + "\n\n");
   const tag = `  ${o("●")} ${s("Born on Bitcoin")}  ${g("·")}  ${l("●")} ${s(`Traded on ${net.chain}`)}`;
   write(tag + "\n");
+  if (scope) write(`  ${l("◆")} ${bold(l(scope.label))}  ${g("·")}  ${s(scope.motto)}\n`);
   write(`  ${dim("─".repeat(Math.min(86, (out.columns || 90) - 4)))}\n`);
 }
 
@@ -109,7 +147,11 @@ async function runeTokens() {
   try {
     const r = await fetch(`${net.site}/api/v1/markets`, { signal: AbortSignal.timeout(15000) });
     const j = await r.json();
-    return (j.markets ?? []).map((m) => ({ name: `${m.ticker} · ${m.spacedRune}`, role: "Rune token", group: "rune", address: m.token }));
+    const markets = j.markets ?? [];
+    return [
+      ...markets.map((m) => ({ name: `${m.ticker} · ${m.spacedRune}`, role: "Rune token", group: "rune", address: m.token })),
+      ...markets.filter((m) => m.status === "GRADUATED" && m.pool).map((m) => ({ name: `${m.ticker}/WETH · Uniswap V2`, role: "graduated pool", group: "pool", address: m.pool })),
+    ];
   } catch {
     return [];
   }
@@ -123,7 +165,7 @@ async function check(c) {
       if (r.status === 402 || r.status === 403) return await sourcify(c);
       if (r.status === 404) return { ...c, verified: false, reason: "no verified source" };
       const j = await r.json();
-      return { ...c, verified: Boolean(j.is_verified), full: j.is_fully_verified !== false, compiler: j.compiler_version?.replace(/\+commit.*/, ""), contractName: j.name, at: j.verified_at?.slice(0, 10) };
+      return { ...c, verified: Boolean(j.is_verified), reason: "no verified source", full: j.is_fully_verified !== false, compiler: j.compiler_version?.replace(/\+commit.*/, ""), contractName: j.name, at: j.verified_at?.slice(0, 10) };
     } catch {
       await sleep(800);
     }
@@ -152,12 +194,12 @@ async function scan(list) {
     const lines = list.map((c, i) => {
       const r = res[i];
       const mark = !r ? o(SPIN[(f + i) % SPIN.length]) : r.verified ? l("✔") : e("✖");
-      return `  ${mark} ${pad(bold(c.name), 32)}${g(pad(c.role, 16))}${r ? (r.verified ? l("verified") : e(r.reason)) : dim("scanning…")}`;
+      return `  ${mark} ${pad(bold(c.name), 36)}${g(pad(c.role, 16))}${r ? (r.verified ? l("verified") : e(r.reason)) : dim("scanning…")}`;
     });
     lines.push("", `  ${o("█".repeat(fill))}${dim("░".repeat(w - fill))}  ${s(`${done}/${list.length}`)} ${g("contracts checked on Blockscout")}`);
     return lines;
   };
-  write(`\n  ${bold(s("VERIFICATION SCAN"))}  ${g(`${net.chain} · chain ${list.chainId ?? ""}`)}\n\n`);
+  write(`\n  ${bold(s("VERIFICATION SCAN"))}${scope ? `  ${l(scope.label)}` : ""}  ${g(`${net.chain} · chain ${list.chainId ?? ""}`)}\n\n`);
   if (!tty) {
     while (res.filter(Boolean).length < list.length) await new Promise((r) => setTimeout(r, 100));
     write(draw().join("\n") + "\n");
@@ -180,7 +222,7 @@ async function scan(list) {
 }
 
 // ---------- result cards ----------
-const GROUPS = { core: "BLOCKRISE CORE", rune: "RUNE TOKENS", dex: "INTEGRATIONS" };
+const GROUPS = { core: "BLOCKRISE CORE", rune: "RUNE TOKENS", pool: "GRADUATED POOLS", dex: "INTEGRATIONS" };
 function card(r, selected = false) {
   const status = r.verified ? l(`✔ VERIFIED & PUBLISHED${r.full ? "" : " · partial match"}`) : e(`✖ NOT VERIFIED · ${r.reason}`);
   const bar = selected ? o("▌") : g("│");
@@ -189,6 +231,7 @@ function card(r, selected = false) {
     ` ${bar} ${pad(title, 30)} ${g(pad(r.role, 16))} ${status}`,
     ` ${bar}   ${g("Address ")}  ${s(r.address)}`,
     ` ${bar}   ${g("Explorer")}  ${link(url(r), l(url(r)))}`,
+    ...(scope ? [` ${bar}   ${g("Powers  ")}  ${s(powers(r))}`] : []),
     ...(r.verified ? [` ${bar}   ${g("Source  ")}  ${dim(`${r.contractName ?? r.name} · solc ${r.compiler ?? "?"}${r.at ? ` · verified ${r.at}` : ""}`)}`] : []),
   ];
 }
@@ -202,7 +245,8 @@ function board(res, sel = -1) {
   }
   const ok = res.filter((r) => r.verified).length;
   const all = ok === res.length;
-  lines.push(`  ${all ? l("■") : e("■")} ${bold(all ? l(`${ok}/${res.length} contracts verified & published`) : e(`${ok}/${res.length} verified · ${res.length - ok} need attention`))}  ${g(`on ${net.explorer.replace("https://", "")}`)}`);
+  const what = scope ? `${scope.label} contracts` : "contracts";
+  lines.push(`  ${all ? l("■") : e("■")} ${bold(all ? l(`${ok}/${res.length} ${what} verified & published`) : e(`${ok}/${res.length} ${what} verified · ${res.length - ok} need attention`))}  ${g(`on ${net.explorer.replace("https://", "")}`)}`);
   return lines;
 }
 
@@ -238,7 +282,7 @@ async function browse(res) {
       return i === sel ? `  ${o("▶")} ${inv(strip(row) + " ")}` : `    ${row.replace(x.name, s(x.name)).replace(x.role, g(x.role)).replace(x.address, dim(x.address))}`;
     });
     const detail = ["", `  ${o("◆")} ${bold(s("SELECTED"))}`, ...card(r, true)];
-    const body = ["", ...header, "", `  ${s(net.label)} ${g(`· ${net.chain} · ${res.length} contracts`)}`, "", ...list, ...detail, "", help, note ? `  ${note}` : ""];
+    const body = ["", ...header, "", `  ${s(net.label)}${scope ? ` ${l(scope.label)}` : ""} ${g(`· ${net.chain} · ${res.length} contracts`)}`, "", ...list, ...detail, "", help, note ? `  ${note}` : ""];
     write("\x1b[H\x1b[2J" + body.slice(0, Math.max(rows - 1, 20)).join("\n"));
   };
   return new Promise((resolve) => {
@@ -274,8 +318,8 @@ async function browse(res) {
 
 // ---------- main ----------
 async function main() {
-  if (!net) {
-    write(`Unknown network. Use: testnet | mainnet\n`);
+  if (!net || (scopeKey && !scope)) {
+    write(`Unknown network or release. Use: testnet | mainnet, optionally followed by: ${Object.keys(SCOPES).join(" | ")}\n`);
     process.exit(1);
   }
   // Fresh screen (also clears the package-manager banner) and hidden cursor while animating.
@@ -291,9 +335,10 @@ async function main() {
     return;
   }
   CHAIN_ID = data.chainId;
-  const list = [...data.list, ...(await runeTokens())];
+  const list = [...data.list, ...(await runeTokens())].filter((c) => !scope || powers(c));
   list.chainId = data.chainId;
-  write(`  ${g("network ")}  ${s(`${net.chain} · ${data.chainId}`)}\n  ${g("explorer")}  ${link(net.explorer, l(net.explorer.replace("https://", "")))}\n  ${g("scope   ")}  ${s(`${list.length} contracts · Blockrise core, Rune tokens, integrations`)}\n`);
+  const scopeLine = scope ? `${list.length} contracts behind the ${scope.label} features` : `${list.length} contracts · Blockrise core, Rune tokens, integrations`;
+  write(`  ${g("network ")}  ${s(`${net.chain} · ${data.chainId}`)}\n  ${g("explorer")}  ${link(net.explorer, l(net.explorer.replace("https://", "")))}\n  ${g("scope   ")}  ${s(scopeLine)}\n`);
   let res = await scan(list);
   await sleep(300);
 

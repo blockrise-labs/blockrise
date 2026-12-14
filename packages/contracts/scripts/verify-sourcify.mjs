@@ -48,6 +48,8 @@ const jobs = [
   job(c.BlockriseCurve.proxy, ozBuild, "ERC1967Proxy"),
   job(c.BlockriseRune.beacon, ozBuild, "UpgradeableBeacon"),
   ...(dep.safe ? [await safeJob(dep.safe)] : []),
+  // Rune tokens (BeaconProxy, compiled inside the launchpad build) passed as extra args.
+  ...process.argv.slice(3).map((a) => job(a, buildFor("contracts/BlockriseLaunchpad.sol"), "BeaconProxy")),
 ];
 
 let failed = 0;
