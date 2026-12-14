@@ -123,6 +123,11 @@ export default async function TokenPage({ params }: Props) {
                 <AddressChip value={m.pool} href={`${NET.explorer}/address/${m.pool}`} />
                 {m.graduatedTx && <AddressChip value={m.graduatedTx} href={`${NET.explorer}/tx/${m.graduatedTx}`} chars={5} />}
                 <Meta>LP tokens burned</Meta>
+                {NET.key === "mainnet" && (
+                  <a href={`https://dexscreener.com/robinhood/${m.pool}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-mono text-xs text-fg-2 hover:text-fg sm:ml-auto">
+                    DexScreener<ArrowUpRight className="size-3" strokeWidth={1.5} />
+                  </a>
+                )}
               </div>
             )}
           </Panel>
