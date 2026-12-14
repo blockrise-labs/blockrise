@@ -2,12 +2,13 @@
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, Check, CircleAlert } from "lucide-react";
-import { COMMIT_CONFIRMATIONS } from "@blockrise/shared";
+import { COMMIT_CONFIRMATIONS, ethLaunchSats } from "@blockrise/shared";
 import { AddressChip } from "../ui/address";
 import { ButtonLink, ConfTicker, Meta, Panel, cx } from "../ui/primitives";
 import { Qr } from "../ui/qr";
 import { DevBuy } from "./dev-buy";
 import { WalletPay } from "./wallet-pay";
+import { EthPay } from "./eth-pay";
 import { STATUS_COPY, type LaunchStatus } from "@/lib/launch-status";
 import type { LaunchView } from "@/lib/data";
 import { NET } from "@/lib/network";
@@ -34,13 +35,19 @@ export function LaunchTracker({ id, initial }: { id: string; initial: { launch: 
   const sats = BigInt(l.commitAmountSats);
   const btc = `${sats / 100_000_000n}.${(sats % 100_000_000n).toString().padStart(8, "0")}`.replace(/\.?0+$/, "");
   const uri = `bitcoin:${l.commitAddress}?amount=${btc}`;
+  const eth = l.payWith === "ETH";
 
   const steps: { title: string; done: boolean; active: boolean; body: React.ReactNode }[] = [
     {
-      title: "Commit payment",
+      title: eth ? "ETH paid, commit sent from the float" : "Commit payment",
       done: Boolean(l.commitTxid),
       active: l.status === "AWAITING_FUNDS",
-      body: l.commitTxid ? (
+      body: eth ? (
+        <div className="flex flex-wrap items-center gap-3">
+          {l.payTx ? <AddressChip value={l.payTx} href={`${NET.explorer}/tx/${l.payTx}`} chars={6} /> : <Meta>Waiting for the ETH payment</Meta>}
+          {l.fundTxid && <AddressChip value={l.fundTxid} href={`${NET.btcExplorer}/tx/${l.fundTxid}`} chars={8} />}
+        </div>
+      ) : l.commitTxid ? (
         <AddressChip value={l.commitTxid} href={`${NET.btcExplorer}/tx/${l.commitTxid}`} chars={8} />
       ) : (
         <Meta>Send exactly {Number(sats).toLocaleString("en-US")} sats · window closes {new Date(l.expiresAt).toLocaleString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}</Meta>
@@ -117,7 +124,13 @@ export function LaunchTracker({ id, initial }: { id: string; initial: { launch: 
             <CircleAlert className="mt-0.5 size-4 shrink-0 text-warn" strokeWidth={1.5} />
             <div>
               <p className="text-sm text-fg">{l.statusNote ?? STATUS_COPY[l.status].short}</p>
-              {l.refundTxid && (
+              {eth && l.payoutTx && (
+                <div className="mt-2 flex items-center gap-2">
+                  <Meta>ETH refund</Meta>
+                  <AddressChip value={l.payoutTx} href={`${NET.explorer}/tx/${l.payoutTx}`} chars={8} />
+                </div>
+              )}
+              {!eth && l.refundTxid && (
                 <div className="mt-2 flex items-center gap-2">
                   <Meta>Refund</Meta>
                   <AddressChip value={l.refundTxid} href={`${NET.btcExplorer}/tx/${l.refundTxid}`} chars={8} />
@@ -137,7 +150,10 @@ export function LaunchTracker({ id, initial }: { id: string; initial: { launch: 
       </Panel>
 
       <div className="space-y-4">
-        {l.status === "AWAITING_FUNDS" && (
+        {eth && l.status === "AWAITING_FUNDS" && !l.fundTxid && l.quoteWei && l.quoteExpiresAt && (
+          <EthPay id={l.id} quoteWei={String(l.quoteWei)} quoteExpiresAt={String(l.quoteExpiresAt)} sats={ethLaunchSats(Number(sats), l.feeRate)} payTx={l.payTx} />
+        )}
+        {!eth && l.status === "AWAITING_FUNDS" && (
           <Panel className="p-5">
             <p className="text-[15px] text-fg">Pay the commit address</p>
             <div className="mt-4 flex justify-center">

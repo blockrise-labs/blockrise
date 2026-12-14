@@ -30,6 +30,20 @@ contract BlockriseLaunchpad is Initializable, UUPSUpgradeable, AccessControlUpgr
         string btcAddress;
     }
 
+    enum PaymentStatus {
+        None,
+        Paid,
+        Settled,
+        Refunded
+    }
+
+    struct LaunchPayment {
+        address payer;
+        uint64 paidAt;
+        PaymentStatus status;
+        uint256 amount;
+    }
+
     struct Activation {
         string runeId;
         string spacedRune;
@@ -51,6 +65,13 @@ contract BlockriseLaunchpad is Initializable, UUPSUpgradeable, AccessControlUpgr
     error NameActive();
     error NothingToWithdraw();
     error EthTransferFailed();
+    error AlreadyPaid();
+    error BadPaymentStatus();
+    error TooEarly();
+    error KeepTooHigh();
+
+    /// @notice A payer can take back an unsettled launch payment after this long.
+    uint256 public constant RECLAIM_DELAY = 48 hours;
 
     address public runeBeacon;
     IBlockriseCurve public curve;
@@ -63,6 +84,8 @@ contract BlockriseLaunchpad is Initializable, UUPSUpgradeable, AccessControlUpgr
     mapping(address token => bool) public isRuneToken;
     /// @notice ETH a creator set aside for the atomic first buy of a Rune name not yet active.
     mapping(bytes32 nameKey => mapping(address creator => uint256 amount)) public devBuyEscrow;
+    /// @notice ETH paid for a launch's Bitcoin etching; key = keccak256(launch id).
+    mapping(bytes32 key => LaunchPayment) public launchPayments;
 
     event RuneActivated(
         address indexed token,
@@ -78,6 +101,9 @@ contract BlockriseLaunchpad is Initializable, UUPSUpgradeable, AccessControlUpgr
     );
     event DevBuyFunded(bytes32 indexed nameKey, address indexed creator, string spacedRune, uint256 amount, uint256 escrow);
     event DevBuyWithdrawn(bytes32 indexed nameKey, address indexed creator, uint256 amount);
+    event LaunchPaid(bytes32 indexed key, address indexed payer, uint256 amount);
+    event LaunchPaymentSettled(bytes32 indexed key, address treasury, uint256 amount);
+    event LaunchPaymentRefunded(bytes32 indexed key, address indexed payer, uint256 refunded, uint256 kept);
     event ReserveAttested(address indexed token, uint256 reserve, uint256 supply, bytes32 btcRef);
     event BridgeMinted(address indexed token, address indexed to, uint256 runeAmount, uint256 tokenAmount, bytes32 btcTxid, uint32 vout);
     event ReleaseRequested(uint256 indexed id, address indexed token, address indexed user, uint256 tokenAmount, uint256 runeAmount, string btcAddress);
@@ -169,9 +195,41 @@ contract BlockriseLaunchpad is Initializable, UUPSUpgradeable, AccessControlUpgr
         uint256 amount = devBuyEscrow[nk][msg.sender];
         if (amount == 0) revert NothingToWithdraw();
         devBuyEscrow[nk][msg.sender] = 0;
-        (bool ok,) = msg.sender.call{value: amount}("");
-        if (!ok) revert EthTransferFailed();
+        _sendEth(msg.sender, amount);
         emit DevBuyWithdrawn(nk, msg.sender, amount);
+    }
+
+    /// @notice Pay a launch's etching in ETH; the operator then funds the commit from its Bitcoin float.
+    function payLaunch(bytes32 key) external payable whenNotPaused {
+        if (msg.value == 0) revert BadAmount();
+        LaunchPayment storage p = launchPayments[key];
+        if (p.status != PaymentStatus.None) revert AlreadyPaid();
+        launchPayments[key] = LaunchPayment(msg.sender, uint64(block.timestamp), PaymentStatus.Paid, msg.value);
+        emit LaunchPaid(key, msg.sender, msg.value);
+    }
+
+    /// @notice The launch went live: the payment covers the BTC the float spent, so it moves to the treasury.
+    function settleLaunchPayment(bytes32 key) external onlyRole(ATTESTER_ROLE) {
+        LaunchPayment storage p = _paid(key);
+        p.status = PaymentStatus.Settled;
+        address treasury = curve.treasury();
+        _sendEth(treasury, p.amount);
+        emit LaunchPaymentSettled(key, treasury, p.amount);
+    }
+
+    /// @notice Refund a launch that did not go live; `keep` (at most a fifth) covers Bitcoin fees already spent.
+    function refundLaunchPayment(bytes32 key, uint256 keep) external onlyRole(ATTESTER_ROLE) {
+        LaunchPayment storage p = _paid(key);
+        if (keep > p.amount / 5) revert KeepTooHigh();
+        _refund(key, p, keep);
+    }
+
+    /// @notice Full refund to the payer once RECLAIM_DELAY passes without a settlement.
+    function reclaimLaunchPayment(bytes32 key) external {
+        LaunchPayment storage p = _paid(key);
+        if (msg.sender != p.payer) revert BadPaymentStatus();
+        if (block.timestamp < p.paidAt + RECLAIM_DELAY) revert TooEarly();
+        _refund(key, p, 0);
     }
 
     /// @notice Record the custody balance observed on Bitcoin; mints stay blocked while reserve < supply.
@@ -245,6 +303,24 @@ contract BlockriseLaunchpad is Initializable, UUPSUpgradeable, AccessControlUpgr
 
     function unpause() external onlyRole(DEFAULT_ADMIN_ROLE) {
         _unpause();
+    }
+
+    function _paid(bytes32 key) private view returns (LaunchPayment storage p) {
+        p = launchPayments[key];
+        if (p.status != PaymentStatus.Paid) revert BadPaymentStatus();
+    }
+
+    function _refund(bytes32 key, LaunchPayment storage p, uint256 keep) private {
+        p.status = PaymentStatus.Refunded;
+        uint256 back = p.amount - keep;
+        if (keep > 0) _sendEth(curve.treasury(), keep);
+        _sendEth(p.payer, back);
+        emit LaunchPaymentRefunded(key, p.payer, back, keep);
+    }
+
+    function _sendEth(address to, uint256 amount) private {
+        (bool ok,) = to.call{value: amount}("");
+        if (!ok) revert EthTransferFailed();
     }
 
     function _proxyCode() private view returns (bytes memory) {

@@ -1,6 +1,6 @@
 // Polls Blockrise contract events into Postgres; the app reads markets, trades and reserves only from here.
 import { parseAbi, parseEventLogs, type Log } from "viem";
-import { blockriseCurveAbi, blockriseLaunchpadAbi, blockriseRuneAbi } from "@blockrise/shared";
+import { blockriseCurveAbi, blockriseLaunchpadAbi, blockriseRuneAbi, launchKey } from "@blockrise/shared";
 import type { Prisma, PrismaClient } from "@blockrise/db";
 import type { Chain } from "./chain";
 import { log } from "./log";
@@ -144,6 +144,15 @@ async function handle(db: PrismaClient, chain: Chain, ev: Ev, at: Date) {
     case "ReleaseRefunded":
       await db.release.update({ where: { id: Number(a.id) }, data: { status: "REFUNDED", refundTx: ev.transactionHash, note: a.reason } });
       break;
+    case "LaunchPaid":
+    case "LaunchPaymentSettled":
+    case "LaunchPaymentRefunded": {
+      const paid = ev.eventName === "LaunchPaid";
+      const open = await db.launch.findMany({ where: { payWith: "ETH", ...(paid ? { payTx: null } : { payoutTx: null }) }, select: { id: true } });
+      const hit = open.find((l) => launchKey(l.id) === lc(a.key));
+      if (hit) await db.launch.update({ where: { id: hit.id }, data: paid ? { payTx: ev.transactionHash, paidWei: dec(a.amount) } : { payoutTx: ev.transactionHash } });
+      break;
+    }
     default:
       break;
   }

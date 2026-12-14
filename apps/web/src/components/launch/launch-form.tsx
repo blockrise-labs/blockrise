@@ -7,8 +7,9 @@ import { MAX_DIVISIBILITY } from "@blockrise/shared";
 import { WalletButton } from "../wallet-button";
 import { Button, Meta, cx } from "../ui/primitives";
 import { NET } from "@/lib/network";
+import { fmtEth } from "@/lib/format";
 
-type Check = { ok: boolean; reason?: string; minLength?: number; height?: number; feeRate?: number; commitSats?: number; spaced?: string };
+type Check = { ok: boolean; reason?: string; minLength?: number; height?: number; feeRate?: number; commitSats?: number; ethWei?: string; spaced?: string };
 
 const field = "h-11 w-full rounded-[10px] border border-line bg-bg px-3 text-[15px] text-fg outline-none transition-colors placeholder:text-fg-3 focus:border-line-2";
 
@@ -16,6 +17,7 @@ export function LaunchForm({ initialName = "" }: { initialName?: string }) {
   const router = useRouter();
   const { address } = useAccount();
   const [v, setV] = useState({ name: initialName, ticker: "", supply: "21000000", divisibility: "0", symbol: "", refundBtcAddress: "", description: "", website: "", xUrl: "", logo: "" });
+  const [payWith, setPayWith] = useState<"btc" | "eth">("btc");
   const [uploading, setUploading] = useState(false);
   const [check, setCheck] = useState<Check | null>(null);
   const [checking, setChecking] = useState(false);
@@ -76,7 +78,7 @@ export function LaunchForm({ initialName = "" }: { initialName?: string }) {
       const r = await fetch("/api/launches", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ ...v, symbol: v.symbol || undefined, creatorEvm: address }),
+        body: JSON.stringify({ ...v, symbol: v.symbol || undefined, creatorEvm: address, payWith: ethOn ? "eth" : "btc", refundBtcAddress: ethOn ? "" : v.refundBtcAddress }),
       });
       const j = (await r.json()) as { id?: string; error?: string; field?: string };
       if (!r.ok || !j.id) throw Object.assign(new Error(j.error ?? "Launch failed"), { field: j.field });
@@ -88,6 +90,8 @@ export function LaunchForm({ initialName = "" }: { initialName?: string }) {
   }
 
   const nameState = !v.name.trim() ? null : checking ? "checking" : check?.ok ? "ok" : "bad";
+  // The ETH option shows only while the float can cover it and the price feed answers.
+  const ethOn = payWith === "eth" && Boolean(check?.ethWei);
 
   return (
     <form onSubmit={submit} className="grid gap-5">
@@ -139,11 +143,30 @@ export function LaunchForm({ initialName = "" }: { initialName?: string }) {
         </div>
       </div>
 
+      {check?.ethWei && (
+        <div role="radiogroup" aria-label="Pay the etching with" className="grid grid-cols-2 gap-2 rounded-xl border border-line bg-bg p-1">
+          {(["btc", "eth"] as const).map((k) => (
+            <button
+              key={k}
+              type="button"
+              role="radio"
+              aria-checked={payWith === k}
+              onClick={() => setPayWith(k)}
+              className={cx("h-10 rounded-[9px] font-mono text-sm transition-colors", payWith === k ? (k === "btc" ? "bg-btc text-[#140800]" : "bg-rh text-[#10140a]") : "text-fg-3 hover:text-fg")}
+            >
+              Pay with {k.toUpperCase()}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {!ethOn && (
       <div>
         <label htmlFor="refund" className="text-sm text-fg">Refund address · Bitcoin {NET.btcNetwork}</label>
         <input id="refund" value={v.refundBtcAddress} onChange={set("refundBtcAddress")} placeholder={NET.btcNetwork === "testnet4" ? "tb1q…" : "bc1q…"} spellCheck={false} className={cx(field, "mt-2 font-mono")} />
         <p className="mt-2 font-mono text-xs text-fg-3">If the commit never confirms, or the name is taken first, the payment comes back here</p>
       </div>
+      )}
 
       <div className="grid gap-5 border-t border-line pt-5 sm:grid-cols-[96px_1fr]">
         <label className="group relative grid aspect-square cursor-pointer place-items-center overflow-hidden rounded-xl border border-dashed border-line-2 bg-bg transition-colors hover:border-btc">
@@ -177,14 +200,18 @@ export function LaunchForm({ initialName = "" }: { initialName?: string }) {
 
       <div className="flex flex-col gap-4 border-t border-line pt-5 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <Meta>Commit payment</Meta>
+          <Meta>{ethOn ? "Etching paid in ETH" : "Commit payment"}</Meta>
           <p className="num mt-1 font-mono text-[15px] text-fg">
-            {check?.commitSats ? `${check.commitSats.toLocaleString("en-US")} sats · ${check.feeRate} sat/vB` : "Quoted from the live fee market"}
+            {ethOn && check?.ethWei
+              ? `≈ ${fmtEth(check.ethWei, 8)} ETH · one tx on ${NET.chain.name}`
+              : check?.commitSats
+                ? `${check.commitSats.toLocaleString("en-US")} sats · ${check.feeRate} sat/vB`
+                : "Quoted from the live fee market"}
           </p>
         </div>
         {address ? (
-          <Button type="submit" variant="primary" size="lg" disabled={sending || nameState !== "ok" || !v.ticker || !v.refundBtcAddress}>
-            {sending ? "Preparing commit address" : "Create launch"}
+          <Button type="submit" variant="primary" size="lg" disabled={sending || nameState !== "ok" || !v.ticker || (!ethOn && !v.refundBtcAddress)}>
+            {sending ? (ethOn ? "Locking the ETH quote" : "Preparing commit address") : "Create launch"}
           </Button>
         ) : (
           <WalletButton size="lg" />

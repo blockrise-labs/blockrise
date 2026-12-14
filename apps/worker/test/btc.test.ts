@@ -5,14 +5,15 @@ import { p2wpkh, SigHash, Transaction } from "@scure/btc-signer";
 import { encodeRunestone as refEncode } from "@magiceden-oss/runestone-lib";
 import { btcNetwork, commitAmountFor, commitPayment, deriveChildPub, inscriptionBody, parseSpacedRune, runeCommitment } from "@blockrise/shared";
 import { childPriv, custodyFromKey } from "../src/btc/keys";
-import { buildCommitRefund, buildRelease, buildReveal } from "../src/btc/tx";
+import { buildCommitRefund, buildFund, buildRelease, buildReveal } from "../src/btc/tx";
+import { refundKeep } from "../src/launches";
 
 const custody = custodyFromKey("0x" + "11".repeat(32));
 const txid = "ab".repeat(32);
 
 describe("custody keys", () => {
   it("private derivation matches public derivation", () => {
-    for (const label of ["etch:1", "deposit:7"]) {
+    for (const label of ["etch:1", "deposit:7", "float"]) {
       expect(bytesToHex(secp256k1.getPublicKey(childPriv(custody, label), true))).toBe(bytesToHex(deriveChildPub(custody.masterPubHex, label)));
     }
   });
@@ -87,5 +88,36 @@ describe("release", () => {
     expect(bytesToHex(tx.getOutput(2).script!)).toBe(ref.encodedRunestone.toString("hex"));
     const fee = 10_546n - 546n - tx.getOutput(0).amount!;
     expect(fee).toBeGreaterThanOrEqual(BigInt(r.vsize * 2));
+  });
+});
+
+describe("ETH launch funding from the float", () => {
+  const priv = childPriv(custody, "float");
+  const script = p2wpkh(secp256k1.getPublicKey(priv, true), btcNetwork("testnet4")).script;
+  const floatAddr = p2wpkh(secp256k1.getPublicKey(priv, true), btcNetwork("testnet4")).address!;
+  const commit = commitPayment("testnet4", custody.masterPubHex, 3, parseSpacedRune("FLOAT•PAID•RUNE").rune).address!;
+
+  it("pays the exact commit amount and returns change to the float", () => {
+    const f = buildFund({ net: "testnet4", inputs: [{ txid, vout: 1, value: 12_000, priv, script }], to: commit, amount: 1_229, changeAddress: floatAddr, feeRate: 2 });
+    const tx = Transaction.fromRaw(Buffer.from(f.hex, "hex"));
+    expect(tx.outputsLength).toBe(2);
+    expect(tx.getOutput(0).amount).toBe(1_229n);
+    expect(tx.getOutput(1).amount).toBe(12_000n - 1_229n - BigInt(f.fee));
+    expect(f.fee).toBeGreaterThanOrEqual(f.vsize * 2);
+    expect(f.fee).toBeLessThan(f.vsize * 2 + 10);
+  });
+
+  it("refuses to fund from a float that is too small", () => {
+    expect(() => buildFund({ net: "testnet4", inputs: [{ txid, vout: 1, value: 1_000, priv, script }], to: commit, amount: 1_229, changeAddress: floatAddr, feeRate: 2 })).toThrow();
+  });
+
+  it("keeps nothing before funding, the burned fees after a commit refund, and at most a fifth otherwise", () => {
+    const amount = 1_000_000n;
+    const base = { feeRate: 2, commitAmountSats: 5_000n };
+    expect(refundKeep({ ...base, fundTxid: null, refundTxid: null }, amount)).toBe(0n);
+    const keep = refundKeep({ ...base, fundTxid: "f", refundTxid: "r" }, amount);
+    expect(keep).toBe((amount * BigInt((210 + 120) * 2)) / BigInt(5_000 + 210 * 2));
+    expect(keep).toBeLessThan(amount / 5n);
+    expect(refundKeep({ ...base, fundTxid: "f", refundTxid: null }, amount)).toBe(amount / 5n);
   });
 });

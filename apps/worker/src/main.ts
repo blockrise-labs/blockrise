@@ -3,7 +3,7 @@ import { loadEnv } from "./env";
 import { makeChain } from "./chain";
 import { makeCtx } from "./ctx";
 import { indexOnce } from "./indexer";
-import { processLaunches } from "./launches";
+import { processLaunches, processPayouts } from "./launches";
 import { processDeposits } from "./deposits";
 import { processReleases } from "./releases";
 import { checkReserves, graduateReady } from "./reserves";
@@ -37,6 +37,7 @@ loop("indexer", env.POLL_MS, async () => {
 });
 // Separate loops so an index outage in one flow never stalls the others.
 loop("launches", 30_000, () => processLaunches(ctx));
+loop("payouts", 30_000, () => processPayouts(ctx));
 loop("deposits", 30_000, () => processDeposits(ctx));
 loop("releases", 30_000, () => processReleases(ctx));
 loop("keeper", 15_000, () => graduateReady(ctx));

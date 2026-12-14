@@ -87,3 +87,23 @@ export function buildRelease(p: {
   const tx = make(BigInt(Math.ceil((draft.vsize + 2) * p.feeRate)));
   return { hex: tx.hex, txid: tx.id, vsize: tx.vsize };
 }
+
+/** Plain BTC send from P2WPKH inputs (the launch float) to a commit address; change returns to `changeAddress`. */
+export function buildFund(p: { net: BtcNet; inputs: SpendInput[]; to: string; amount: number; changeAddress: string; feeRate: number }) {
+  const make = (fee: bigint) => {
+    const tx = new Transaction();
+    for (const i of p.inputs) tx.addInput({ txid: i.txid, index: i.vout, witnessUtxo: { script: i.script, amount: BigInt(i.value) } });
+    const total = p.inputs.reduce((s, i) => s + BigInt(i.value), 0n);
+    const change = total - BigInt(p.amount) - fee;
+    if (change < 0n) throw new Error("float too small for this commit");
+    tx.addOutputAddress(p.to, BigInt(p.amount), btcNetwork(p.net));
+    // Change below dust goes to the miner instead of creating an unspendable output.
+    if (change >= BigInt(DUST_SATS)) tx.addOutputAddress(p.changeAddress, change, btcNetwork(p.net));
+    p.inputs.forEach((i, idx) => tx.signIdx(i.priv, idx));
+    tx.finalize();
+    return tx;
+  };
+  const draft = make(BigInt(Math.ceil(250 * p.feeRate)));
+  const tx = make(BigInt(Math.ceil((draft.vsize + 1) * p.feeRate)));
+  return { hex: tx.hex, txid: tx.id, vsize: tx.vsize, fee: Number(tx.fee) };
+}

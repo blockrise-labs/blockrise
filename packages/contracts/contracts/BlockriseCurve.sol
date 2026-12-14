@@ -294,6 +294,16 @@ contract BlockriseCurve is Initializable, UUPSUpgradeable, Ownable2StepUpgradeab
         emit CreatorFeesClaimed(msg.sender, amount);
     }
 
+    /// @notice Same as claimCreatorFees, paid out as native ETH.
+    function claimCreatorFeesEth() external nonReentrant returns (uint256 amount) {
+        amount = creatorFeesOwed[msg.sender];
+        if (amount == 0) revert NothingToClaim();
+        creatorFeesOwed[msg.sender] = 0;
+        weth.withdraw(amount);
+        _sendEth(msg.sender, amount);
+        emit CreatorFeesClaimed(msg.sender, amount);
+    }
+
     // ---------- admin ----------
 
     function setParams(address treasury_, uint256 feeBps_, uint256 creatorShareBps_, uint256 graduationTarget_) external onlyOwner {

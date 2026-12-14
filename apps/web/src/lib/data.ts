@@ -67,7 +67,7 @@ export type ProtocolStats = Awaited<ReturnType<typeof protocolStats>>;
 export async function launchById(id: string) {
   const row = await db().launch.findUnique({ where: { id }, include: { events: { orderBy: { createdAt: "asc" } } } });
   if (!row) return null;
-  const { revealHex: _hex, ...launch } = plain(row);
+  const { revealHex: _hex, fundHex: _fund, ...launch } = plain(row);
   return launch;
 }
 export type LaunchView = NonNullable<Awaited<ReturnType<typeof launchById>>>;

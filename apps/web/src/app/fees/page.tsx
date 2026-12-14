@@ -17,7 +17,7 @@ export default async function FeesPage() {
   const protocolPct = feeBps / 100 - creatorPct;
   const live = BigInt(f.total) > 0n;
   const split: [string, string, string][] = [
-    ["Creator", `${creatorPct}%`, "Accrues to the Rune's creator on every buy and sell. Claimed in WETH from /account."],
+    ["Creator", `${creatorPct}%`, "Accrues to the Rune's creator on every buy and sell. Claimed as ETH or WETH from /account."],
     ["Protocol", `${protocolPct}%`, "Sent in the same transaction to the Blockrise Safe that owns upgrades and parameters."],
   ];
   return (
@@ -95,7 +95,8 @@ export default async function FeesPage() {
               notes={[
                 ["fn", "BlockriseCurve._payFee(token, fee)"],
                 ["creator", "creatorFeesOwed[creator] += fee × creatorShareBps / 10 000"],
-                ["claim", "claimCreatorFees() → WETH to msg.sender"],
+                ["claim", "claimCreatorFees() → WETH · claimCreatorFeesEth() → ETH"],
+                ["etching", "Paid in ETH: sats × BTC/ETH + 3%, held in BlockriseLaunchpad until the Rune is live"],
                 ["cap", "feeBps ≤ 200 enforced by the contract"],
                 ["events", "Trade · CreatorFeeAccrued · CreatorFeesClaimed"],
               ]}

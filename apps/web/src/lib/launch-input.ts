@@ -13,7 +13,9 @@ export const launchInput = z
     divisibility: z.coerce.number().int().min(0).max(MAX_DIVISIBILITY),
     symbol: z.string().trim().refine((s) => [...s].length === 1, "One character").default("¤"),
     creatorEvm: z.string().regex(/^0x[0-9a-fA-F]{40}$/, "EVM address"),
-    refundBtcAddress: z.string().trim().min(14).max(90),
+    payWith: z.enum(["btc", "eth"]).default("btc"),
+    // ETH launches refund to the float, so they send no Bitcoin address.
+    refundBtcAddress: z.string().trim().max(90).default(""),
     description: opt(z.string().trim().max(280, "Up to 280 characters")),
     website: opt(z.string().trim().max(120).regex(/^https:\/\/[^\s/$.?#][^\s]*$/, "Website must start with https://")),
     xUrl: opt(z.string().trim().regex(/^https:\/\/(x|twitter)\.com\/[A-Za-z0-9_]{1,15}\/?$/, "Use an x.com profile link")),

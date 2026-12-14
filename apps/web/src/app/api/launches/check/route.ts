@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { commitAmountFor, minimumNameLength, parseSpacedRune, validateRuneName } from "@blockrise/shared";
-import { btcTipStrict, feeRate, runeTaken } from "@/lib/btc-server";
+import { btcTipStrict, ethQuote, feeRate, runeTaken } from "@/lib/btc-server";
 import { db } from "@/lib/db";
 import { NET } from "@/lib/network";
 import { limited } from "@/lib/ratelimit";
@@ -24,7 +24,8 @@ export async function GET(req: Request) {
     const pending = await db().launch.findFirst({ where: { rune: parsed.rune, status: { in: ["AWAITING_FUNDS", "COMMIT_CONFIRMING", "REVEAL_BROADCAST", "VERIFYING_RESERVE", "ACTIVATING", "LIVE"] } } });
     if (pending) return NextResponse.json({ ok: false, reason: "Another Blockrise launch is already etching this name", minLength, height, feeRate: rate, commitSats: commitAmountFor(rate), ...parsed });
     if (await runeTaken(parsed.rune)) return NextResponse.json({ ok: false, reason: "Already etched on Bitcoin", minLength, height, feeRate: rate, commitSats: commitAmountFor(rate), ...parsed });
-    return NextResponse.json({ ok: true, minLength, height, feeRate: rate, commitSats: commitAmountFor(rate), ...parsed });
+    const eth = await ethQuote(commitAmountFor(rate), rate);
+    return NextResponse.json({ ok: true, minLength, height, feeRate: rate, commitSats: commitAmountFor(rate), ethWei: eth?.wei.toString(), ...parsed });
   } catch {
     return NextResponse.json({ ok: false, reason: "Bitcoin services did not answer, try again in a few seconds" }, { status: 503 });
   }

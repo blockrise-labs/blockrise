@@ -29,7 +29,14 @@ export function mempool(env: Env) {
       return j ? txStatus.parse(j) : null;
     },
     blockHash: async (height: number) => (await (await fetch(`${base}/block-height/${height}`, { signal: AbortSignal.timeout(20_000) })).text()).trim(),
-    fees: async () => fees.parse(await getJson(`${base}/v1/fees/recommended`)),
+    fees: async () => {
+      const j = await getJson(`${base}/v1/fees/recommended`);
+      if (j) return fees.parse(j);
+      // Plain Esplora (e.g. Blockstream) only has fee-estimates: confirmation target in blocks -> sat/vB.
+      const e = z.record(z.string(), z.number()).parse(await getJson(`${base}/fee-estimates`));
+      const at = (n: string) => Math.max(1, Math.ceil(e[n] ?? 1));
+      return { fastestFee: at("1"), halfHourFee: at("3"), hourFee: at("6") };
+    },
     broadcast: async (hex: string) => {
       const r = await fetch(`${base}/tx`, { method: "POST", body: hex, signal: AbortSignal.timeout(20_000) });
       const text = (await r.text()).trim();

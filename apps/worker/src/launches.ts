@@ -1,15 +1,16 @@
 // Etching state machine: funding -> commit confirmations -> reveal -> index check -> on-chain activation.
 import { COMMIT_CONFIRMATIONS, DUST_SATS, REVEAL_VBYTES, type LaunchStatusName } from "./types";
-import type { Launch } from "@blockrise/db";
-import { buildCommitRefund, buildReveal } from "./btc/tx";
+import type { Launch, Prisma } from "@blockrise/db";
+import { buildCommitRefund, buildFund, buildReveal, type SpendInput } from "./btc/tx";
 import { childPriv } from "./btc/keys";
 import { txidToBytes32, type Ctx } from "./ctx";
 import { log } from "./log";
 import { utf8ToBytes } from "@noble/hashes/utils.js";
+import { ethLaunchSats, FUND_VBYTES, launchKey } from "@blockrise/shared";
 
 const ACTIVE: LaunchStatusName[] = ["AWAITING_FUNDS", "COMMIT_CONFIRMING", "REVEAL_BROADCAST", "VERIFYING_RESERVE", "ACTIVATING"];
 
-async function move(ctx: Ctx, l: Launch, status: LaunchStatusName, note: string, data: Partial<Launch> = {}, ref?: string) {
+async function move(ctx: Ctx, l: Launch, status: LaunchStatusName, note: string, data: Prisma.LaunchUpdateInput = {}, ref?: string) {
   await ctx.db.launch.update({ where: { id: l.id }, data: { ...data, status, statusNote: note, events: { create: { status, note, ref } } } });
   log("launch", note, { id: l.id, status, ref });
 }
@@ -49,7 +50,8 @@ async function refundCommit(ctx: Ctx, l: Launch, reason: string) {
       childPriv: childPriv(ctx.custody, `etch:${l.seq}`), to: l.refundBtcAddress, feeRate: Math.max(fees.halfHourFee, 1),
     });
     await ctx.btc.broadcast(r.hex);
-    await move(ctx, l, "REFUNDED", `${reason} Funds returned to the refund address.`, { refundTxid: r.txid }, r.txid);
+    const back = l.payWith === "ETH" ? "Bitcoin returned to the float; the ETH refund follows on Robinhood Chain." : "Funds returned to the refund address.";
+    await move(ctx, l, "REFUNDED", `${reason} ${back}`, { refundTxid: r.txid }, r.txid);
   } catch (e) {
     await move(ctx, l, "FAILED", `${reason} Refund could not be built: ${(e as Error).message}`);
   }
@@ -58,6 +60,11 @@ async function refundCommit(ctx: Ctx, l: Launch, reason: string) {
 async function step(ctx: Ctx, l: Launch, tip: number) {
   switch (l.status) {
     case "AWAITING_FUNDS": {
+      if (l.payWith === "ETH") {
+        if (!l.fundTxid) return fundFromFloat(ctx, l);
+        // Funded already: make sure the funding tx is out there (a restart can land between save and broadcast).
+        if (!(await ctx.btc.txStatus(l.fundTxid))) await ctx.btc.broadcast(l.fundHex!).catch((e) => log("launch", "fund rebroadcast failed", { id: l.id, e: String(e) }));
+      }
       const utxos = await ctx.btc.utxos(l.commitAddress);
       const u = utxos.sort((a, b) => b.value - a.value)[0];
       if (!u) {
@@ -147,6 +154,81 @@ async function step(ctx: Ctx, l: Launch, tip: number) {
       }
       const token = await ctx.chain.pub.readContract({ ...ctx.chain.launchpad, functionName: "tokenOf", args: [key] });
       return move(ctx, l, "LIVE", "Market live on Robinhood Chain.", { tokenAddress: token.toLowerCase(), activationTx: hash ?? l.activationTx }, hash ?? undefined);
+    }
+  }
+}
+
+// ---------- ETH-paid launches ----------
+
+// Float outputs already spent by a funding tx this process broadcast, until the API stops listing them.
+const spentByFund = new Set<string>();
+
+async function payment(ctx: Ctx, l: Launch) {
+  const [payer, paidAt, status, amount] = await ctx.chain.pub.readContract({ ...ctx.chain.launchpad, functionName: "launchPayments", args: [launchKey(l.id)] });
+  return { payer, paidAt: Number(paidAt) * 1000, status: Number(status) as 0 | 1 | 2 | 3, amount };
+}
+
+/** ETH paid on Robinhood Chain -> the float sends the exact commit amount to the launch's commit address. */
+async function fundFromFloat(ctx: Ctx, l: Launch) {
+  const p = await payment(ctx, l);
+  if (p.status === 0) {
+    if (Date.now() > l.expiresAt.getTime()) return move(ctx, l, "EXPIRED", "No ETH payment arrived before the quote expired.");
+    return note(ctx, l, "Waiting for the ETH payment on Robinhood Chain.");
+  }
+  if (p.status !== 1) return move(ctx, l, "REFUNDED", "The ETH payment was reclaimed on Robinhood Chain.");
+  const paid = { paidWei: p.amount.toString() };
+  if (p.paidAt > l.quoteExpiresAt!.getTime() + 120_000) return move(ctx, l, "FAILED", "ETH arrived after the quote expired. It is on its way back in full.", paid);
+  if (p.amount < BigInt(l.quoteWei!.toFixed(0))) return move(ctx, l, "FAILED", "ETH payment came in under the quote. It is on its way back in full.", paid);
+  if (await nameTaken(ctx, l)) return move(ctx, l, "FAILED", `${l.spacedRune} was etched by someone else first. Your ETH is on its way back in full.`, paid);
+
+  const rate = Math.max((await ctx.btc.fees()).halfHourFee, 1);
+  const amount = Number(l.commitAmountSats);
+  const need = amount + 250 * rate;
+  const inputs: SpendInput[] = [];
+  let sum = 0;
+  for (const u of (await ctx.btc.utxos(ctx.float.address)).sort((a, b) => b.value - a.value)) {
+    if (sum >= need) break;
+    if (spentByFund.has(`${u.txid}:${u.vout}`)) continue;
+    inputs.push({ txid: u.txid, vout: u.vout, value: u.value, priv: ctx.float.priv, script: ctx.float.script });
+    sum += u.value;
+  }
+  if (sum < need) return move(ctx, l, "FAILED", "The Bitcoin float is refilling. Your ETH is on its way back in full.", paid);
+  const f = buildFund({ net: ctx.net, inputs, to: l.commitAddress, amount, changeAddress: ctx.float.address, feeRate: rate });
+  // Saved before broadcast so a restart rebroadcasts this tx instead of funding twice.
+  await ctx.db.launch.update({ where: { id: l.id }, data: { ...paid, fundHex: f.hex, fundTxid: f.txid, expiresAt: new Date(Date.now() + ctx.env.COMMIT_TTL_HOURS * 3_600_000) } });
+  for (const i of inputs) spentByFund.add(`${i.txid}:${i.vout}`);
+  await ctx.btc.broadcast(f.hex);
+  return move(ctx, l, "AWAITING_FUNDS", `ETH received. The float sent ${amount.toLocaleString("en-US")} sats to the commit address.`, {}, f.txid);
+}
+
+/** ETH kept on a refund: 0 if the float never paid, the Bitcoin fees burned if the commit came back, else the 20% cap. */
+export function refundKeep(l: Pick<Launch, "fundTxid" | "refundTxid" | "feeRate" | "commitAmountSats">, amount: bigint) {
+  const cap = amount / 5n;
+  if (!l.fundTxid) return 0n;
+  if (!l.refundTxid) return cap;
+  const burned = BigInt((FUND_VBYTES + 120) * l.feeRate);
+  const keep = (amount * burned) / BigInt(ethLaunchSats(Number(l.commitAmountSats), l.feeRate));
+  return keep < cap ? keep : cap;
+}
+
+/** Settles ETH for live launches and refunds it for the rest; the contract enforces one payout per key. */
+export async function processPayouts(ctx: Ctx) {
+  const rows = await ctx.db.launch.findMany({
+    where: { payWith: "ETH", payoutTx: null, status: { in: ["LIVE", "FAILED", "REFUNDED", "EXPIRED"] }, createdAt: { gt: new Date(Date.now() - 7 * 86_400_000) } },
+  });
+  for (const l of rows) {
+    try {
+      const p = await payment(ctx, l);
+      if (p.status !== 1) continue;
+      const key = launchKey(l.id);
+      const hash =
+        l.status === "LIVE"
+          ? await ctx.chain.send("settleLaunchPayment", () => ctx.chain.wallet.writeContract({ ...ctx.chain.launchpad, functionName: "settleLaunchPayment", args: [key] }))
+          : await ctx.chain.send("refundLaunchPayment", () => ctx.chain.wallet.writeContract({ ...ctx.chain.launchpad, functionName: "refundLaunchPayment", args: [key, refundKeep(l, p.amount)] }));
+      await ctx.db.launch.update({ where: { id: l.id }, data: { payoutTx: hash, events: { create: { status: l.status, note: l.status === "LIVE" ? "ETH payment settled to the treasury." : "ETH refunded to the payer.", ref: hash } } } });
+      log("launch", "eth payout", { id: l.id, hash });
+    } catch (e) {
+      log("launch", "eth payout failed", { id: l.id, error: String((e as Error).message) });
     }
   }
 }

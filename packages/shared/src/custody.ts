@@ -3,6 +3,7 @@ import { secp256k1 } from "@noble/curves/secp256k1.js";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex, hexToBytes, utf8ToBytes, concatBytes } from "@noble/hashes/utils.js";
 import { Address, NETWORK, TEST_NETWORK, p2tr, p2wpkh, Script } from "@scure/btc-signer";
+import { keccak256, toBytes } from "viem";
 import { runeCommitment } from "./runes";
 
 export type BtcNet = "testnet4" | "mainnet";
@@ -85,3 +86,26 @@ export const DUST_SATS = 546;
 /** Witness bytes cost a quarter vbyte; the envelope adds its body plus ~30 bytes of tags. */
 export const commitAmountFor = (feeRate: number, bodyBytes = 0) =>
   DUST_SATS + (REVEAL_VBYTES + (bodyBytes ? Math.ceil((bodyBytes + 30) / 4) : 0)) * feeRate + 400;
+
+/** Plain-BTC float that pays the commits of ETH-paid launches; it never holds Runes or inscriptions. */
+export function floatAddress(net: BtcNet, masterPubHex: string): string {
+  return p2wpkh(deriveChildPub(masterPubHex, "float"), btcNetwork(net)).address!;
+}
+
+/** Commit funding tx from the float: up to 2 P2WPKH inputs, commit output and change. */
+export const FUND_VBYTES = 210;
+export const ETH_QUOTE_SPREAD_BPS = 300;
+export const ETH_QUOTE_TTL_MS = 10 * 60_000;
+
+/** Sats the float spends on one ETH launch: the commit plus its own funding fee. */
+export const ethLaunchSats = (commitSats: number, feeRate: number) => commitSats + FUND_VBYTES * feeRate;
+
+/** ETH price of `sats` at `btcPerEth`, plus the spread, rounded up to whole gwei. */
+export function ethQuoteWei(sats: number, btcPerEth: number): bigint {
+  if (!(btcPerEth > 0) || !(sats > 0)) throw new Error("bad quote input");
+  const wei = (sats / 1e8 / btcPerEth) * 1e18 * (1 + ETH_QUOTE_SPREAD_BPS / 10_000);
+  return BigInt(Math.ceil(wei / 1e9)) * 1_000_000_000n;
+}
+
+/** On-chain key of a launch's ETH payment: keccak256 of the launch id (ids survive a DB rebuild, seq does not). */
+export const launchKey = (id: string) => keccak256(toBytes(id));

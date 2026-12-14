@@ -403,3 +403,61 @@ describe("Creator fees, dev buy and deterministic token address", () => {
     );
   });
 });
+
+describe("Launch paid in ETH", () => {
+  const KEY = ethers.id("cmlaunchid");
+  const PAY = ethers.parseEther("0.001");
+
+  it("takes one payment per key and settles it to the treasury", async () => {
+    const { launchpad, attester, alice, bob, treasury } = await loadFixture(deploy);
+    await expect(launchpad.connect(alice).payLaunch(KEY, { value: 0 })).to.be.revertedWithCustomError(launchpad, "BadAmount");
+    await expect(launchpad.connect(alice).payLaunch(KEY, { value: PAY })).to.emit(launchpad, "LaunchPaid").withArgs(KEY, alice.address, PAY);
+    await expect(launchpad.connect(bob).payLaunch(KEY, { value: PAY })).to.be.revertedWithCustomError(launchpad, "AlreadyPaid");
+    await expect(launchpad.connect(alice).settleLaunchPayment(KEY)).to.be.revertedWithCustomError(launchpad, "AccessControlUnauthorizedAccount");
+    await expect(launchpad.connect(attester).settleLaunchPayment(KEY)).to.changeEtherBalances([treasury, launchpad], [PAY, -PAY]);
+    expect((await launchpad.launchPayments(KEY)).status).to.equal(2n);
+    await expect(launchpad.connect(attester).settleLaunchPayment(KEY)).to.be.revertedWithCustomError(launchpad, "BadPaymentStatus");
+    await expect(launchpad.connect(attester).refundLaunchPayment(KEY, 0)).to.be.revertedWithCustomError(launchpad, "BadPaymentStatus");
+  });
+
+  it("refunds with at most a fifth kept for spent Bitcoin fees", async () => {
+    const { launchpad, attester, alice, treasury } = await loadFixture(deploy);
+    await launchpad.connect(alice).payLaunch(KEY, { value: PAY });
+    await expect(launchpad.connect(attester).refundLaunchPayment(KEY, PAY / 5n + 1n)).to.be.revertedWithCustomError(launchpad, "KeepTooHigh");
+    const tx = launchpad.connect(attester).refundLaunchPayment(KEY, PAY / 5n);
+    await expect(tx).to.changeEtherBalances([alice, treasury, launchpad], [PAY - PAY / 5n, PAY / 5n, -PAY]);
+    await expect(tx).to.emit(launchpad, "LaunchPaymentRefunded").withArgs(KEY, alice.address, PAY - PAY / 5n, PAY / 5n);
+    await expect(launchpad.connect(alice).reclaimLaunchPayment(KEY)).to.be.revertedWithCustomError(launchpad, "BadPaymentStatus");
+  });
+
+  it("lets only the payer reclaim, and only after 48 hours", async () => {
+    const { launchpad, alice, bob } = await loadFixture(deploy);
+    await launchpad.connect(alice).payLaunch(KEY, { value: PAY });
+    await expect(launchpad.connect(alice).reclaimLaunchPayment(KEY)).to.be.revertedWithCustomError(launchpad, "TooEarly");
+    await time.increase(48 * 3600);
+    await expect(launchpad.connect(bob).reclaimLaunchPayment(KEY)).to.be.revertedWithCustomError(launchpad, "BadPaymentStatus");
+    await expect(launchpad.connect(alice).reclaimLaunchPayment(KEY)).to.changeEtherBalances([alice, launchpad], [PAY, -PAY]);
+  });
+
+  it("blocks new payments while paused but still settles", async () => {
+    const { launchpad, admin, attester, alice } = await loadFixture(deploy);
+    await launchpad.connect(alice).payLaunch(KEY, { value: PAY });
+    await launchpad.connect(admin).pause();
+    await expect(launchpad.connect(alice).payLaunch(ethers.id("other"), { value: PAY })).to.be.revertedWithCustomError(launchpad, "EnforcedPause");
+    await launchpad.connect(attester).settleLaunchPayment(KEY);
+  });
+});
+
+describe("Creator fees paid as ETH", () => {
+  it("unwraps the owed WETH and sends native ETH", async () => {
+    const { launchpad, attester, curve, creator, alice, name } = await loadFixture(withCreator);
+    await launchpad.connect(attester).activateRune(activation(name, creator.address));
+    const token = await launchpad.predictToken(name);
+    await curve.connect(alice).buyWithEth(token, 0, await far(), { value: ethers.parseEther("0.1") });
+    const owed = await curve.creatorFeesOwed(creator.address);
+    expect(owed).to.be.gt(0n);
+    await expect(curve.connect(creator).claimCreatorFeesEth()).to.changeEtherBalance(creator, owed);
+    expect(await curve.creatorFeesOwed(creator.address)).to.equal(0n);
+    await expect(curve.connect(creator).claimCreatorFeesEth()).to.be.revertedWithCustomError(curve, "NothingToClaim");
+  });
+});

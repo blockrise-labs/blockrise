@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { erc20Abi, type Address } from "viem";
 import { useAccount, useReadContract, useReadContracts, useWriteContract } from "wagmi";
@@ -24,6 +25,7 @@ export function AccountView() {
   });
   const owed = useReadContract({ address: CURVE, abi: blockriseCurveAbi, functionName: "creatorFeesOwed", args: [address!], query: { enabled: Boolean(address && CURVE), refetchInterval: 15_000 } });
   const { busy, msg, run } = useTx();
+  const [payout, setPayout] = useState<"ETH" | "WETH">("ETH");
   const { writeContractAsync } = useWriteContract();
 
   if (!address)
@@ -125,16 +127,25 @@ export function AccountView() {
 
       <div className="space-y-4">
         <Panel ticks className="p-5">
-          <Meta>Creator fees · claimable</Meta>
+          <div className="flex items-center justify-between gap-3">
+            <Meta>Creator fees · claimable</Meta>
+            <div role="radiogroup" aria-label="Receive creator fees as" className="flex rounded-full border border-line p-0.5 font-mono text-[11px]">
+              {(["ETH", "WETH"] as const).map((k) => (
+                <button key={k} type="button" role="radio" aria-checked={payout === k} onClick={() => setPayout(k)} className={cx("rounded-full px-2.5 py-0.5 transition-colors", payout === k ? "bg-fg text-bg" : "text-fg-3 hover:text-fg")}>
+                  {k}
+                </button>
+              ))}
+            </div>
+          </div>
           <p className="num mt-2 font-mono text-3xl text-fg">{owed.data && owed.data > 0n ? `${fmtEth(owed.data)}` : "Clear"}</p>
-          <Meta>{owed.data && owed.data > 0n ? "WETH, paid to this wallet" : "Every trade on your Runes adds to this"}</Meta>
+          <Meta>{owed.data && owed.data > 0n ? `${payout}, paid to this wallet` : "Every trade on your Runes adds to this"}</Meta>
           <Button
             variant="primary"
             className="mt-4 w-full"
             disabled={!owed.data || owed.data === 0n || Boolean(busy)}
-            onClick={() => void run("Claiming", () => writeContractAsync({ address: CURVE!, abi: blockriseCurveAbi, functionName: "claimCreatorFees" }), "Creator fees sent to your wallet")}
+            onClick={() => void run("Claiming", () => writeContractAsync({ address: CURVE!, abi: blockriseCurveAbi, functionName: payout === "ETH" ? "claimCreatorFeesEth" : "claimCreatorFees" }), "Creator fees sent to your wallet")}
           >
-            {busy ?? "Claim WETH"}
+            {busy ?? `Claim ${payout}`}
           </Button>
           <TxNote msg={msg} />
         </Panel>

@@ -8,6 +8,11 @@ datasource db {
   provider = "postgresql"
 }
 
+enum PayAsset {
+  BTC
+  ETH
+}
+
 enum LaunchStatus {
   AWAITING_FUNDS
   COMMIT_CONFIRMING
@@ -78,6 +83,15 @@ model Launch {
   tokenAddress     String?       @unique
   activationTx     String?
   refundTxid       String?
+  /// ETH launches: the creator pays on Robinhood Chain and the worker funds the commit from the custody float.
+  payWith          PayAsset      @default(BTC)
+  quoteWei         Decimal?      @db.Decimal(78, 0)
+  quoteExpiresAt   DateTime?
+  payTx            String?
+  paidWei          Decimal?      @db.Decimal(78, 0)
+  fundTxid         String?
+  fundHex          String?
+  payoutTx         String?
   status           LaunchStatus  @default(AWAITING_FUNDS)
   statusNote       String?
   expiresAt        DateTime
