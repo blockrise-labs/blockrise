@@ -2,13 +2,13 @@
 import { COMMIT_CONFIRMATIONS, DUST_SATS, REVEAL_VBYTES, type LaunchStatusName } from "./types";
 import type { Launch, Prisma } from "@blockrise/db";
 import { buildCommitRefund, buildFund, buildReveal, type SpendInput } from "./btc/tx";
+import { WATCH_MS } from "./btc/api";
 import { childPriv } from "./btc/keys";
 import { txidToBytes32, type Ctx } from "./ctx";
 import { log } from "./log";
 import { utf8ToBytes } from "@noble/hashes/utils.js";
 import { ethLaunchSats, FUND_VBYTES, launchKey } from "@blockrise/shared";
 
-const WATCH_MS = 120_000;
 const ACTIVE: LaunchStatusName[] = ["AWAITING_FUNDS", "COMMIT_CONFIRMING", "REVEAL_BROADCAST", "VERIFYING_RESERVE", "ACTIVATING"];
 
 async function move(ctx: Ctx, l: Launch, status: LaunchStatusName, note: string, data: Prisma.LaunchUpdateInput = {}, ref?: string) {
@@ -66,7 +66,7 @@ async function step(ctx: Ctx, l: Launch, tip: number) {
         // Funded already: make sure the funding tx is out there (a restart can land between save and broadcast).
         if (!(await ctx.btc.txStatus(l.fundTxid))) await ctx.btc.broadcast(l.fundHex!).catch((e) => log("launch", "fund rebroadcast failed", { id: l.id, e: String(e) }));
       }
-      // Unpaid BTC launches are only being watched, so a 2-minute-old answer is fine.
+      // Unpaid BTC launches are only being watched; ETH launches were just funded by the float and need a fresh answer.
       const utxos = await ctx.btc.utxos(l.commitAddress, l.payWith === "ETH" ? 0 : WATCH_MS);
       const u = utxos.sort((a, b) => b.value - a.value)[0];
       if (!u) {

@@ -21,6 +21,8 @@ async function getJson(url: string, init?: RequestInit) {
 
 // Public Bitcoin APIs rate-limit per IP: start calls at least this far apart instead of in bursts.
 const SPACING_MS = 250;
+/** How old an answer for a watched address (unpaid launch, bridge deposit) may be: within one Bitcoin block. */
+export const WATCH_MS = 600_000;
 
 export function mempool(env: Env) {
   const base = env.MEMPOOL_API.replace(/\/$/, "");
@@ -32,8 +34,16 @@ export function mempool(env: Env) {
     return getJson(url);
   };
   const seen = new Map<string, { at: number; value: Utxo[] }>();
+  let tip = { at: 0, value: 0 };
   return {
-    tipHeight: async () => Number(await (await fetch(`${base}/blocks/tip/height`, { signal: AbortSignal.timeout(20_000) })).text()),
+    // Every loop asks for the tip; one answer per minute keeps keyless APIs (Blockstream: 700 requests/hour per IP) inside their limit.
+    tipHeight: async () => {
+      if (Date.now() - tip.at < 60_000) return tip.value;
+      const value = Number(await (await fetch(`${base}/blocks/tip/height`, { signal: AbortSignal.timeout(20_000) })).text());
+      if (!Number.isFinite(value) || value <= 0) throw new Error(`${base}/blocks/tip/height -> no height`);
+      tip = { at: Date.now(), value };
+      return value;
+    },
     /** maxAgeMs > 0 reuses a recent answer: for addresses that are only being watched, not spent from. */
     utxos: async (address: string, maxAgeMs = 0) => {
       const hit = seen.get(address);

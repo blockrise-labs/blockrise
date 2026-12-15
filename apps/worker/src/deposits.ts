@@ -1,6 +1,7 @@
 // Bridge in: every confirmed UTXO at a deposit address is credited once (duplicates are separate credits).
 import type { Ctx } from "./ctx";
 import { txidToBytes32 } from "./ctx";
+import { WATCH_MS } from "./btc/api";
 import { log } from "./log";
 
 const WATCH_DAYS = 30;
@@ -15,7 +16,7 @@ export async function processDeposits(ctx: Ctx) {
   const indexed = await ctx.idx.runesHeight();
   for (const d of deposits) {
     try {
-      const utxos = await ctx.btc.utxos(d.depositAddress, 120_000);
+      const utxos = await ctx.btc.utxos(d.depositAddress, WATCH_MS);
       for (const u of utxos) {
         const id = `${u.txid}:${u.vout}`;
         const existing = d.credits.find((c) => c.id === id);

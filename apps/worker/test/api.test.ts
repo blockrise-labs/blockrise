@@ -17,3 +17,16 @@ describe("mempool client", () => {
     expect(starts[1]! - starts[0]!).toBeGreaterThanOrEqual(240);
   });
 });
+
+describe("mempool tip height", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("answers from a one-minute cache", async () => {
+    const f = vi.fn(async () => new Response("980176"));
+    vi.stubGlobal("fetch", f);
+    const btc = mempool({ MEMPOOL_API: "https://x/api" } as Env);
+    expect(await btc.tipHeight()).toBe(980176);
+    expect(await btc.tipHeight()).toBe(980176);
+    expect(f).toHaveBeenCalledTimes(1);
+  });
+});
